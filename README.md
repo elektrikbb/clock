@@ -1,0 +1,7 @@
+# Orbit
+
+A customizable 24-hour schedule clock with editable rings, a color legend, daylight forecasts and prayer times. Settings are saved in the browser.
+
+Download and open Orbit.html for the standalone app. For development, run `npm ci` and `npm run dev`. Run `npm run build` to regenerate dist/ and Orbit.html.
+
+Prayer times use the calculated Moroccan Habous method through mihrab-methods. They may differ from the official live timetable. SunCalc supplies solar and lunar positions and MoonCalc supplies the moon phase.

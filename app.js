@@ -1,0 +1,1060 @@
+import "@fontsource-variable/inter/index.css";
+import "./style.css";
+import Sun from "suncalc";
+import Moon from "mooncalc";
+import { places, timesFor } from "mihrab-methods/morocco";
+import {
+  createIcons,
+  Layers,
+  Palette,
+  MapPin,
+  ChevronDown,
+  ChevronRight,
+  GripVertical,
+  Eye,
+  EyeOff,
+  Plus,
+  Minus,
+  Maximize,
+  ArrowLeft,
+  ArrowUp,
+  ArrowDown,
+  Trash2,
+  SlidersHorizontal,
+  Download,
+  Pencil,
+  X,
+  Sun as Solar,
+  Moon as Lunar,
+  Activity,
+  Undo2,
+  Redo2,
+  Settings2,
+} from "lucide";
+const $ = (s) => document.querySelector(s),
+  face = $("#face"),
+  panel = $("aside"),
+  dialog = $("dialog"),
+  icons = () =>
+    createIcons({
+      icons: {
+        Layers,
+        Palette,
+        MapPin,
+        ChevronDown,
+        ChevronRight,
+        GripVertical,
+        Eye,
+        EyeOff,
+        Plus,
+        Minus,
+        Maximize,
+        ArrowLeft,
+        ArrowUp,
+        ArrowDown,
+        Trash2,
+        SlidersHorizontal,
+        Download,
+        Pencil,
+        X,
+        Sun: Solar,
+        Moon: Lunar,
+        Activity,
+        Undo2,
+        Redo2,
+        Settings2,
+      },
+    });
+const esc = (v) =>
+    String(v)
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll('"', "&quot;"),
+  icon = (n) => '<i data-lucide="' + n + '"></i>',
+  btn = (id, n, t = "", cl = "", title = id) =>
+    '<button data-do="' +
+    id +
+    '" title="' +
+    esc(title) +
+    '" class="' +
+    cl +
+    '">' +
+    (n ? icon(n) : "") +
+    t +
+    "</button>",
+  dot = (c) => '<i class="dot" style="background:' + c + '"></i>',
+  row = (a, b) =>
+    '<div class="row"><div class="grow">' + a + "</div>" + b + "</div>";
+const names = ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"],
+  types = [
+    "Day & night",
+    "Daylight forecast",
+    "Prayer forecast",
+    "Manual segments",
+  ],
+  range = (n) => Array.from({ length: n }, (_, i) => i),
+  mod = (x) => ((x % 1440) + 1440) % 1440,
+  pad = (x) => String(x).padStart(2, "0"),
+  fmt = (m) =>
+    pad(Math.floor(mod(m) / 60)) + ":" + pad(Math.floor(mod(m) % 60));
+function ring(name, type, w, n = 24, marks = "None") {
+  return {
+    name,
+    type,
+    w,
+    n,
+    marks,
+    stroke: "#ffffff",
+    size: 1,
+    paint: range(n).map(
+      (i) =>
+        [
+          7, 7, 7, 7, 7, 7, 8, 8, 9, 9, 9, 9, 10, 10, 9, 9, 11, 11, 12, 12, 12,
+          13, 7, 7,
+        ][Math.floor((i * 24) / n)],
+    ),
+  };
+}
+let s = JSON.parse(localStorage.orbit1 || "null") || {
+  title: "My schedule",
+  zone: "Africa/Casablanca",
+  city: "58",
+  days: 90,
+  rules: names.map(() => ({
+    base: "Prayer",
+    value: 0,
+    offset: 0,
+    time: "12:00",
+  })),
+  palette: [
+    "Daylight",
+    "Night",
+    ...names,
+    "Sleep",
+    "Morning",
+    "Focus",
+    "Break",
+    "Exercise",
+    "Personal",
+    "Reading",
+    "Unplanned",
+  ].map((name, i) => ({
+    name,
+    color: [
+      "#ffda76",
+      "#5379dc",
+      "#9270eb",
+      "#eea52c",
+      "#19b99a",
+      "#f27555",
+      "#5365cc",
+      "#aebcf6",
+      "#ffce80",
+      "#81d8c5",
+      "#ffe496",
+      "#f59e89",
+      "#c8acf4",
+      "#98c9ff",
+      "#e9eef6",
+    ][i],
+  })),
+  rings: [
+    ring("Day & night", 0, 42, 24, "Sun & moon"),
+    ring("Daylight forecast", 1, 18),
+    ring("Prayer forecast", 2, 20),
+    ring("Hourly schedule", 3, 37, 24, "None"),
+    ring("Quarter hours", 3, 24, 96, "Prayers"),
+  ],
+};
+let edit = -1,
+  tab = 0,
+  brush = 9,
+  z = 1,
+  history = [],
+  future = [],
+  days,
+  clock,
+  dateKey,
+  moon,
+  place,
+  now,
+  geometry = [],
+  cached = "";
+const color = (i) => s.palette[i].color,
+  label = (i) => esc(s.palette[i].name);
+function minute(d) {
+  if (!isFinite(+d)) return NaN;
+  let [h, m] = clock.format(d).split(":");
+  return +h * 60 + +m;
+}
+function crossing(noon, body, up, angle) {
+  let fn = body === "Sun" ? Sun.getPosition : Sun.getMoonPosition;
+  const alt = (t) =>
+    (fn(new Date(t), place.lat, place.lon).altitude * 180) / Math.PI - angle;
+  let start = +noon - 43200000,
+    prev = alt(start);
+  for (let t = start + 600000; t <= start + 86400000; t += 600000) {
+    let a = alt(t);
+    if (up ? prev <= 0 && a > 0 : prev >= 0 && a < 0) {
+      let l = t - 600000,
+        h = t;
+      for (let i = 0; i < 16; i++) {
+        let m = (l + h) / 2;
+        if (alt(m) > 0 === up) h = m;
+        else l = m;
+      }
+      return new Date(h);
+    }
+    prev = a;
+  }
+}
+function compute() {
+  clock = new Intl.DateTimeFormat("en-GB", {
+    timeZone: s.zone,
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  });
+  place = places.find((p) => p.key === s.city);
+  dateKey = new Date().toLocaleDateString("sv-SE", {
+    timeZone: "Africa/Casablanca",
+  });
+  moon = Moon.datasForDay(new Date()).phase.replaceAll("_", " ").toLowerCase();
+  let key = JSON.stringify([dateKey, s.city, s.zone, s.days, s.rules]);
+  if (key === cached) return;
+  cached = key;
+  days = range(Math.max(2, s.days) + 2).map((i) => {
+    let noon = new Date(Date.parse(dateKey + "T12:00Z") + (i - 1) * 86400000),
+      solar = Sun.getTimes(noon, place.lat, place.lon),
+      times = timesFor(place, noon.toISOString().slice(0, 10)).times;
+    let prayers = s.rules.map(({ base, value, offset, time }, j) => {
+      let d = times[names[j].toLowerCase()].instant,
+        missing = false;
+      if (base === "Sunrise") d = solar.sunrise;
+      if (base === "Sunset") d = solar.sunset;
+      if (base.includes("°")) {
+        let cross = crossing(
+          noon,
+          base.split(" ")[0],
+          base.includes("rising"),
+          value,
+        );
+        missing = !cross;
+        if (cross) d = cross;
+      }
+      if (base === "Fixed time") {
+        let [h, m] = time.split(":");
+        d = new Date(+noon + (+h * 60 + +m - minute(noon)) * 60000);
+      }
+      let at = new Date(
+        +d + (offset + (base === "Clock degrees" ? value * 4 : 0)) * 60000,
+      );
+      return { at, m: minute(at), j, missing };
+    });
+    return { rise: minute(solar.sunrise), set: minute(solar.sunset), prayers };
+  });
+}
+const point = (t, r) => [
+  Math.sin((t * Math.PI) / 720) * r,
+  -Math.cos((t * Math.PI) / 720) * r,
+];
+function arc(a, b, r, w, c, extra = "") {
+  if (!isFinite(a + b)) return "";
+  let len = mod(b - a) || 1440;
+  return (
+    '<path d="M' +
+    point(a, r) +
+    " A" +
+    r +
+    " " +
+    r +
+    " 0 " +
+    +(len > 720) +
+    " 1 " +
+    point(a + Math.min(len, 1439.999), r) +
+    '" stroke="' +
+    c +
+    '" stroke-width="' +
+    w +
+    '" fill="none" ' +
+    extra +
+    "/>"
+  );
+}
+const line = (t, a, b, c, w = 1) => {
+  let [x, y] = point(t, a),
+    [u, v] = point(t, b);
+  return (
+    '<line x1="' +
+    x +
+    '" y1="' +
+    y +
+    '" x2="' +
+    u +
+    '" y2="' +
+    v +
+    '" stroke="' +
+    c +
+    '" stroke-width="' +
+    w +
+    '"/>'
+  );
+};
+const group = (t, r, html) =>
+    '<g transform="translate(' + point(t, r) + ')">' + html + "</g>",
+  circle = (r, c) => '<circle r="' + r + '" fill="' + c + '"/>',
+  txt = (a, size, c = "#344058", y = 0) =>
+    '<text text-anchor="middle" y="' +
+    (y + size * 0.34) +
+    '" font-size="' +
+    size +
+    '" fill="' +
+    c +
+    '" font-weight="600">' +
+    a +
+    "</text>";
+function draw() {
+  compute();
+  let list = s.rings.filter((r) => !r.hide),
+    total = list.reduce((n, r) => n + r.w, 0),
+    rad = 132,
+    gap = Math.min(5, 28 / list.length),
+    out =
+      '<defs><filter id="shadow" x="-40%" y="-40%" width="180%" height="180%"><feDropShadow dx="0" dy="4" stdDeviation="11" flood-color="#263e76" flood-opacity=".11"/></filter></defs><circle r="325" fill="white" filter="url(#shadow)"/>',
+    decor = "",
+    today = days[1],
+    forecast = days.slice(1, 1 + s.days);
+  geometry = [];
+  let badges = [];
+  for (let l of list) {
+    let i = s.rings.indexOf(l),
+      w = (l.w / total) * (152 - gap * (list.length - 1)),
+      r = rad + w / 2;
+    geometry.push({ i, lo: rad, hi: rad + w });
+    out += '<g data-ring="' + i + '">';
+    if (l.type < 2) {
+      out += arc(0, 1440, r, w, color(1));
+      if (!l.type) out += arc(today.rise, today.set, r, w, color(0));
+      else
+        for (let k = 0; k < 720; k++) {
+          let t = k * 2,
+            p =
+              forecast.filter((d) => mod(t - d.rise) < mod(d.set - d.rise))
+                .length / s.days;
+          if (p) out += arc(t, t + 2.4, r, w, color(0), 'opacity="' + p + '"');
+        }
+    } else if (l.type === 2) {
+      out += arc(0, 1440, r, w, "#edf0f6");
+      names.forEach((_, j) => {
+        let values = forecast.map(
+          (d) =>
+            mod(d.prayers[j].m - today.prayers[j].m + 720) -
+            720 +
+            today.prayers[j].m,
+        );
+        out += arc(
+          Math.min(...values) - 2,
+          Math.max(...values) + 2,
+          r,
+          w,
+          color(j + 2),
+          'opacity=".45"',
+        );
+        for (let v of values)
+          out += arc(v - 2, v + 2, r, w, color(j + 2), 'opacity=".16"');
+        out += line(today.prayers[j].m, rad, rad + w, color(j + 2), 3);
+      });
+    } else
+      l.paint.forEach((p, k) => {
+        out += arc((k * 1440) / l.n, ((k + 1) * 1440) / l.n, r, w, color(p));
+      });
+    if (l.size) {
+      for (let a of [rad, rad + w]) out += arc(0, 1440, a, l.size, l.stroke);
+      if (l.type === 3)
+        for (let k = 0; k < l.n; k++)
+          out += line((k * 1440) / l.n, rad, rad + w, l.stroke, l.size);
+    }
+    out += "</g>";
+    rad += w;
+    if (l.marks === "Hours")
+      for (let h = 0; h < 24; h++)
+        decor += group((h + 0.5) * 60, r, txt(pad(h), 14, "#1c3455"));
+    if (l.marks === "Sun & moon")
+      [today.rise, today.set].forEach(
+        (t, j) =>
+          (decor += group(
+            t,
+            rad,
+            circle(16, "white") +
+              '<svg x="-11" y="-11" width="22" height="22" viewBox="0 0 24 24" stroke="' +
+              (j ? "#4767d1" : "#efa40d") +
+              '" fill="' +
+              (j ? "#809df5" : "#ffd65d") +
+              '" stroke-width="2" stroke-linecap="round">' +
+              (j
+                ? '<path d="M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11Z"/>'
+                : '<circle cx="12" cy="12" r="5"/>' +
+                  range(8)
+                    .map(
+                      (k) =>
+                        '<path transform="rotate(' +
+                        k * 45 +
+                        ' 12 12)" d="M12 1v2"/>',
+                    )
+                    .join("")) +
+              "</svg>",
+          )),
+      );
+    if (l.marks === "Prayers")
+      today.prayers.forEach(({ m, j }, k) => {
+        let c = color(j + 2),
+          [x, y] = point(m, 351);
+        x = Math.max(-344, Math.min(344, x));
+        y = Math.max(-348, Math.min(348, y));
+        let shift = y < 0 ? 32 : -32;
+        while (
+          badges.some(([a, b]) => Math.abs(a - x) < 106 && Math.abs(b - y) < 31)
+        )
+          y += shift;
+        badges.push([x, y]);
+        decor +=
+          '<path d="M' +
+          point(m, rad) +
+          " L" +
+          x +
+          " " +
+          y +
+          '" stroke="' +
+          c +
+          '" stroke-width="1.6"/>' +
+          group(
+            m,
+            rad,
+            '<circle r="6" fill="' + c + '" stroke="white" stroke-width="2"/>',
+          ) +
+          '<g transform="translate(' +
+          x +
+          "," +
+          y +
+          ')"><rect x="-52" y="-15" width="104" height="30" rx="15" fill="white" stroke="' +
+          c +
+          '" stroke-opacity=".5"/><circle cx="-40" r="4" fill="' +
+          c +
+          '"/>' +
+          txt(names[j] + " " + fmt(m), 12.4).replace(
+            "text-anchor",
+            'x="5" text-anchor',
+          ) +
+          "</g>";
+      });
+    rad += gap;
+  }
+  for (let k = 0; k < 96; k++)
+    out += line(
+      k * 15,
+      289,
+      k % 4 ? 294 : 299,
+      k % 4 ? "#b8c2d4" : "#526078",
+      k % 4 ? 1 : 1.7,
+    );
+  for (let k = 0; k < 24; k++)
+    out += group(
+      k * 60,
+      312,
+      txt(pad(k), k % 6 ? 12 : 15, k % 6 ? "#71809a" : "#121f39"),
+    );
+  face.innerHTML =
+    out + '<g pointer-events="none">' + decor + '<g id="needle"></g></g>';
+  tick();
+}
+function tick() {
+  let d = new Date();
+  if (
+    dateKey !== d.toLocaleDateString("sv-SE", { timeZone: "Africa/Casablanca" })
+  ) {
+    render();
+    return;
+  }
+  now = minute(d);
+  let t = now + d.getSeconds() / 60,
+    next = days
+      .flatMap((day) => day.prayers)
+      .filter((p) => p.at > d)
+      .sort((a, b) => a.at - b.at)[0];
+  $("#needle").innerHTML =
+    line(t, 116, 300, "white", 5) +
+    line(t, 116, 300, "#192539", 2.6) +
+    [116, 300]
+      .map((r) =>
+        group(
+          t,
+          r,
+          '<circle r="5.8" fill="#192539" stroke="white" stroke-width="2"/>',
+        ),
+      )
+      .join("");
+  $("#center").innerHTML =
+    '<div class="live">LIVE</div><time>' +
+    fmt(now) +
+    "</time>" +
+    d.toLocaleDateString("en-US", {
+      timeZone: s.zone,
+      weekday: "short",
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+    }) +
+    (next
+      ? '<div class="pill">' +
+        dot(color(next.j + 2)) +
+        "Next · " +
+        names[next.j] +
+        " " +
+        fmt(next.m) +
+        "</div>"
+      : "");
+  if ($("#active"))
+    $("#active").innerHTML = s.rings
+      .filter((l) => !l.hide)
+      .map((l) => {
+        let hits = [],
+          forecast = days.slice(1, 1 + s.days);
+        if (l.type === 3) hits.push(l.paint[Math.floor((now * l.n) / 1440)]);
+        else if (l.type < 2)
+          hits = [
+            ...new Set(
+              (l.type ? forecast : [days[1]]).map((d) =>
+                mod(now - d.rise) < mod(d.set - d.rise) ? 0 : 1,
+              ),
+            ),
+          ];
+        else
+          names.forEach((_, j) => {
+            let ref = days[1].prayers[j].m,
+              a = forecast.map((d) => mod(d.prayers[j].m - ref + 720) - 720),
+              delta = mod(now - ref + 720) - 720;
+            if (Math.min(...a) - 2 <= delta && Math.max(...a) + 2 >= delta)
+              hits.push(j + 2);
+          });
+        return hits
+          .map(
+            (p) =>
+              '<div class="row active">' +
+              dot(color(p)) +
+              '<b class="grow">' +
+              label(p) +
+              "</b><span>" +
+              esc(l.name) +
+              "</span></div>",
+          )
+          .join("");
+      })
+      .join("");
+}
+const field = (title, k, val, type = "text", attrs = "") =>
+    "<label>" +
+    title +
+    '<input data-key="' +
+    k +
+    '" type="' +
+    type +
+    '" value="' +
+    esc(val) +
+    '" ' +
+    attrs +
+    "></label>",
+  select = (title, k, val, options) =>
+    "<label>" +
+    title +
+    '<select data-key="' +
+    k +
+    '">' +
+    options
+      .map(
+        (o) =>
+          "<option " +
+          (o === val ? "selected" : "") +
+          ">" +
+          esc(o) +
+          "</option>",
+      )
+      .join("") +
+    "</select>";
+function locationName(p) {
+  return (
+    {
+      58: "Casablanca",
+      1: "Rabat",
+      104: "Marrakech",
+      99: "Meknes",
+      14: "Tangier",
+      81: "Fez",
+      117: "Agadir",
+    }[p.key] || p.name
+  );
+}
+function render() {
+  draw();
+  $("header").innerHTML =
+    '<svg width="36" height="36" viewBox="-20 -20 40 40">' +
+    [17, 11, 5]
+      .map((r, i) =>
+        arc(
+          90 + i * 230,
+          1380 + i * 230,
+          r,
+          4.2,
+          "#315ff5",
+          'stroke-linecap="round"',
+        ),
+      )
+      .join("") +
+    '</svg><strong>Orbit</strong><i class="divider"></i>' +
+    btn("rename", "", esc(s.title) + icon("pencil"), "hide") +
+    '<div class="grow"></div>' +
+    btn(
+      "location",
+      "map-pin",
+      esc(locationName(place)) +
+        '<span class="hide"> · ' +
+        esc(
+          new Intl.DateTimeFormat("en", {
+            timeZone: s.zone,
+            timeZoneName: "shortOffset",
+          })
+            .formatToParts()
+            .find((p) => p.type === "timeZoneName").value,
+        ) +
+        "</span>" +
+        icon("chevron-down"),
+      "box",
+    ) +
+    btn("settings", "settings-2", "", "box", "Prayer settings") +
+    btn("export", "download", '<span class="hide">Export</span>', "primary");
+  $("#zoom").innerHTML =
+    btn("minus", "minus") +
+    Math.round(z * 100) +
+    "%" +
+    btn("plus", "plus") +
+    '<i class="divider"></i>' +
+    btn("fit", "maximize", "", "", "Fit clock") +
+    '<i class="divider"></i>' +
+    btn("undo", "undo-2") +
+    btn("redo", "redo-2");
+  $("[data-do=undo]").disabled = !history.length;
+  $("[data-do=redo]").disabled = !future.length;
+  let html =
+    '<div class="tabs">' +
+    btn("layers", "layers", "Layers", !tab ? "on" : "") +
+    btn("legend", "palette", "Legend", tab ? "on" : "") +
+    "</div>";
+  if (tab) {
+    html +=
+      row("<h3>Color legend</h3>", btn("newcolor", "plus", "Color", "box")) +
+      "<p>Name a color to identify it on the clock. Changes apply across all layers.</p>" +
+      s.palette
+        .map(
+          ({ name, color }, i) =>
+            '<div class="row" style="margin:8px 0"><input type="color" data-key="palette.' +
+            i +
+            '.color" value="' +
+            color +
+            '"><input data-key="palette.' +
+            i +
+            '.name" value="' +
+            esc(name) +
+            '"></div>',
+        )
+        .join("");
+  } else if (edit < 0) {
+    html +=
+      row(
+        "<h3>Clock layers</h3>",
+        btn("settings", "sliders-horizontal", "", "", "Forecast and prayers"),
+      ) +
+      s.rings
+        .map((l, i) => {
+          let colors = (
+            l.type < 2 ? [1, 0] : l.type === 2 ? [2, 3, 4, 5, 6] : l.paint
+          ).map(
+            (p, k, a) =>
+              color(p) +
+              " " +
+              (k * 100) / a.length +
+              "% " +
+              ((k + 1) * 100) / a.length +
+              "%",
+          );
+          return (
+            '<div class="layer" draggable="true" data-index="' +
+            i +
+            '" data-do="edit' +
+            i +
+            '" style="opacity:' +
+            (l.hide ? 0.55 : 1) +
+            '">' +
+            icon("grip-vertical") +
+            '<div class="ring" style="background:conic-gradient(' +
+            colors.join(",") +
+            ')"></div><div class="grow"><b>' +
+            esc(l.name) +
+            "</b><small>" +
+            (!l.type
+              ? "Today · Sun & moon"
+              : l.type < 3
+                ? s.days + " days · " + (l.type === 1 ? "Overlap" : "5 prayers")
+                : l.n +
+                  " segments" +
+                  (l.marks === "Prayers" ? " · Prayers" : "")) +
+            "</small></div>" +
+            btn(
+              "hide" + i,
+              l.hide ? "eye-off" : "eye",
+              "",
+              "",
+              "Toggle visibility",
+            ) +
+            btn("edit" + i, "chevron-right", "", "", "Edit layer") +
+            "</div>"
+          );
+        })
+        .join("") +
+      btn("add", "plus", "Add layer", "add") +
+      '<hr><div class="row" style="color:#315ff5">' +
+      icon("activity") +
+      '<h3 style="color:#172136">Active now</h3></div><div id="active"></div><hr>' +
+      row(
+        icon("sun") + " " + fmt(days[1].rise) + "  ·  " + fmt(days[1].set),
+        '<small style="text-transform:capitalize">' +
+          esc(moon) +
+          " moon</small>",
+      ) +
+      "<small>Habous method · Calculated prayers</small>";
+  } else {
+    let l = s.rings[edit],
+      k = "rings." + edit + ".";
+    html +=
+      row(
+        btn("back", "arrow-left", "All layers"),
+        btn("in", "arrow-up", "", "", "Move inward") +
+          btn("out", "arrow-down", "", "", "Move outward"),
+      ) +
+      field("Layer name", k + "name", l.name) +
+      select("Fill", k + "type", types[l.type], types);
+    if (l.type === 3) {
+      html +=
+        field("Segments", k + "n", l.n, "number", 'min="1" max="288"') +
+        select(
+          "Paint color",
+          "brush",
+          s.palette[brush].name,
+          s.palette.map((p) => p.name),
+        ) +
+        '<div class="row" style="margin-bottom:12px">' +
+        dot(color(brush)) +
+        btn("fill", "", "Fill all", "box") +
+        btn("legend", "palette", "Edit colors") +
+        '</div><small>Tap a segment below or on the dial to paint it. Segment 1 starts at midnight.</small><div class="paint">' +
+        l.paint
+          .map((p, j) =>
+            btn(
+              "paint" + j,
+              "",
+              j + 1,
+              "",
+              fmt((j * 1440) / l.n) +
+                " – " +
+                fmt(((j + 1) * 1440) / l.n) +
+                " · " +
+                s.palette[p].name,
+            ).replace(
+              "<button",
+              '<button style="background:' +
+                color(p) +
+                ";color:" +
+                (parseInt(color(p).slice(1, 3), 16) < 100
+                  ? "white"
+                  : "#182438") +
+                '"',
+            ),
+          )
+          .join("") +
+        "</div>";
+    } else html += btn("legend", "palette", "Edit fill colors", "box");
+    html +=
+      field("Relative width", k + "w", l.w, "range", 'min="5" max="90"') +
+      row(
+        field(
+          "Stroke width",
+          k + "size",
+          l.size,
+          "number",
+          'min="0" max="8" step=".5"',
+        ),
+        field("Stroke", k + "stroke", l.stroke, "color"),
+      ) +
+      select("Decorations", k + "marks", l.marks, [
+        "None",
+        "Hours",
+        "Sun & moon",
+        "Prayers",
+      ]) +
+      btn("settings", "settings-2", "Forecast & prayer settings", "box") +
+      "<hr>" +
+      btn("remove", "trash-2", "Remove layer");
+  }
+  panel.innerHTML = html;
+  tick();
+  icons();
+}
+function modal(title, body) {
+  dialog.innerHTML =
+    row("<h3>" + title + "</h3>", btn("close", "x")) +
+    body +
+    btn("close", "", "Done", "primary");
+  icons();
+  dialog.showModal();
+}
+function settings() {
+  modal(
+    "Forecast & prayer settings",
+    "<p>Calculated using the Moroccan Habous method. No live ministry feed. Check local times before relying on them.</p>" +
+      field("Forecast days", "days", s.days, "number", 'min="1" max="365"') +
+      "<p>Rules affect all prayer rings. Clock degrees rotate by 4 minutes per degree. Altitudes use the local horizon. If no crossing occurs, the calculated prayer is used.</p>" +
+      s.rules
+        .map((r, j) => {
+          let k = "rules." + j + ".";
+          return (
+            '<details><summary style="cursor:pointer;padding:12px 0">' +
+            dot(color(j + 2)) +
+            " " +
+            names[j] +
+            " " +
+            fmt(days[1].prayers[j].m) +
+            (days[1].prayers[j].missing ? " · No crossing" : "") +
+            "</summary>" +
+            select("Anchor", k + "base", r.base, [
+              "Prayer",
+              "Fixed time",
+              "Sunrise",
+              "Sunset",
+              "Clock degrees",
+              "Sun rising °",
+              "Sun setting °",
+              "Moon rising °",
+              "Moon setting °",
+            ]) +
+            (r.base === "Fixed time"
+              ? field("Time", k + "time", r.time, "time")
+              : r.base.includes("°") || r.base === "Clock degrees"
+                ? field(
+                    "Degrees",
+                    k + "value",
+                    r.value,
+                    "number",
+                    'min="-90" max="90" step=".1"',
+                  )
+                : "") +
+            field(
+              "Minute adjustment",
+              k + "offset",
+              r.offset,
+              "number",
+              'min="-720" max="720"',
+            ) +
+            "</details>"
+          );
+        })
+        .join(""),
+  );
+}
+function save() {
+  localStorage.orbit1 = JSON.stringify(s);
+  render();
+}
+function change(fn) {
+  history.push(JSON.stringify(s));
+  if (history.length > 60) history.shift();
+  future = [];
+  fn();
+  save();
+}
+document.onchange = (e) => {
+  let el = e.target,
+    path = el.dataset.key;
+  if (!path) return;
+  if (path === "brush") {
+    brush = el.selectedIndex;
+    render();
+    return;
+  }
+  if (!el.value.trim()) {
+    render();
+    return;
+  }
+  let keys = path.split("."),
+    last = keys.pop(),
+    o = keys.reduce((v, k) => v[k], s);
+  let v =
+    el.type === "number" || el.type === "range"
+      ? Math.max(+el.min, Math.min(+el.max, +el.value))
+      : el.value;
+  if (["days", "n"].includes(last)) v = Math.round(v);
+  change(() => {
+    if (last === "n")
+      o.paint = range(v).map((i) => o.paint[Math.floor((i * o.n) / v)]);
+    o[last] = last === "type" ? el.selectedIndex : v;
+  });
+  if (path.startsWith("rules.") && last !== "base") {
+    let j = +path.split(".")[1],
+      p = days[1].prayers[j];
+    dialog.querySelectorAll("summary")[j].innerHTML =
+      dot(color(j + 2)) +
+      " " +
+      names[j] +
+      " " +
+      fmt(p.m) +
+      (p.missing ? " · No crossing" : "");
+  }
+  if (path.startsWith("rules.") && last === "base") {
+    settings();
+    dialog.querySelectorAll("details")[+path.split(".")[1]].open = true;
+  }
+};
+function move(a, b) {
+  if (b >= 0 && b < s.rings.length)
+    change(() => {
+      s.rings.splice(b, 0, ...s.rings.splice(a, 1));
+      if (edit >= 0) edit = b;
+    });
+}
+let dragging;
+panel.ondragstart = (e) =>
+  (dragging = +e.target.closest(".layer").dataset.index);
+panel.ondragover = (e) => e.preventDefault();
+panel.ondrop = (e) => {
+  e.preventDefault();
+  let target = e.target.closest(".layer");
+  if (target) move(dragging, +target.dataset.index);
+};
+face.onclick = (e) => {
+  let pt = new DOMPoint(e.clientX, e.clientY).matrixTransform(
+      face.getScreenCTM().inverse(),
+    ),
+    r = Math.hypot(pt.x, pt.y),
+    g = geometry.find((g) => r >= g.lo && r <= g.hi);
+  if (!g) return;
+  let l = s.rings[g.i];
+  if (edit === g.i && !tab && l.type === 3)
+    change(
+      () =>
+        (l.paint[
+          Math.floor(
+            (mod((Math.atan2(pt.x, -pt.y) * 720) / Math.PI) * l.n) / 1440,
+          )
+        ] = brush),
+    );
+  else {
+    tab = 0;
+    edit = g.i;
+    render();
+    panel.scrollTop = 0;
+  }
+};
+document.onclick = (e) => {
+  let a = e.target.closest("button")?.dataset.do;
+  if (!a) return;
+  let i = Number(a.match(/\d+/)?.[0]),
+    l = s.rings[edit];
+  if (a === "close") dialog.close();
+  else if (a === "rename")
+    modal("Rename clock", field("Clock name", "title", s.title));
+  else if (a === "location")
+    modal(
+      "Location & time zone",
+      '<label>Moroccan prayer location<select data-key="city">' +
+        places
+          .map(
+            (p) =>
+              '<option value="' +
+              p.key +
+              '" ' +
+              (s.city === p.key ? "selected" : "") +
+              ">" +
+              esc(locationName(p)) +
+              "</option>",
+          )
+          .join("") +
+        "</select></label>" +
+        select("Display time zone", "zone", s.zone, [
+          "UTC",
+          ...Intl.supportedValuesOf("timeZone"),
+        ]) +
+        "<p>The dial shows this time zone. Sun, moon and prayer events follow the selected location.</p>",
+    );
+  else if (a === "settings") settings();
+  else if (a === "export") {
+    let svg = face.outerHTML
+      .replace(
+        "<svg",
+        '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1116" font-family="Arial"',
+      )
+      .replace("</svg>END", "")
+      .replace(
+        /<\/svg>$/,
+        txt(fmt(now), 56) + txt(esc(s.title), 16, "#63718a", 43) + "</svg>",
+      );
+    let link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+    link.download = s.title + ".svg";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 5000);
+  } else if (["undo", "redo"].includes(a)) {
+    let [from, to] = a === "undo" ? [history, future] : [future, history];
+    to.push(JSON.stringify(s));
+    s = JSON.parse(from.pop());
+    edit = -1;
+    brush = 9;
+    save();
+  } else if (["plus", "minus", "fit"].includes(a)) {
+    z =
+      a === "fit"
+        ? 1
+        : Math.min(2, Math.max(0.5, z + (a === "plus" ? 0.1 : -0.1)));
+    $("#stage").style.transform = "scale(" + z + ")";
+    render();
+  } else if (a.startsWith("hide"))
+    change(() => (s.rings[i].hide = !s.rings[i].hide));
+  else if (a.startsWith("paint")) change(() => (l.paint[i] = brush));
+  else if (a === "fill") change(() => l.paint.fill(brush));
+  else if (a === "in" || a === "out") move(edit, edit + (a === "in" ? -1 : 1));
+  else if (a === "newcolor") {
+    change(() =>
+      s.palette.push({
+        color: "#95c9fe",
+        name: "Color " + (s.palette.length + 1),
+      }),
+    );
+    panel.scrollTop = panel.scrollHeight;
+  } else {
+    if (a === "add")
+      change(() => {
+        let r = ring("New layer", 3, 25);
+        r.paint.fill(14);
+        edit = s.rings.push(r) - 1;
+      });
+    else if (a === "remove")
+      change(() => {
+        s.rings.splice(edit, 1);
+        edit = -1;
+      });
+    else {
+      tab = +(a === "legend");
+      edit = a.startsWith("edit") ? i : -1;
+      render();
+    }
+    panel.scrollTop = 0;
+  }
+};
+render();
+setInterval(tick, 1000);
