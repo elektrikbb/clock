@@ -329,6 +329,14 @@ const group = (t, r, html) =>
     '" font-weight="600">' +
     a +
     "</text>";
+function orderedLayers() {
+  return [...s.rings].sort(
+    (a, b) => (a.priority ?? Infinity) - (b.priority ?? Infinity),
+  );
+}
+function mixColor(layer) {
+  return layer.mixColor ?? "#a9aaab";
+}
 function draw() {
   compute();
   let list = s.rings.filter((r) => !r.hide),
@@ -352,14 +360,29 @@ function draw() {
     if (l.type < 2) {
       out += arc(0, 1440, r, w, color(1));
       if (!l.type) out += arc(today.rise, today.set, r, w, color(0));
-      else
-        for (let k = 0; k < 720; k++) {
-          let t = k * 2,
-            p =
-              forecast.filter((d) => mod(t - d.rise) < mod(d.set - d.rise))
-                .length / s.days;
-          if (p) out += arc(t, t + 2.4, r, w, color(0), 'opacity="' + p + '"');
+      else {
+        // Only sunrise and sunset can change the number of daylight days.
+        const boundaries = [
+          ...new Set([0, 1440, ...forecast.flatMap((d) => [d.rise, d.set])]),
+        ].sort((a, b) => a - b);
+        for (let k = 1; k < boundaries.length; k++) {
+          const t = boundaries[k - 1],
+            end = boundaries[k];
+          const p =
+            forecast.filter((d) => mod(t - d.rise) < mod(d.set - d.rise))
+              .length / forecast.length;
+          if (!p) continue;
+          const solid = l.transition === "Hard mix" && p < 1;
+          out += arc(
+            t,
+            end,
+            r,
+            w,
+            solid ? mixColor(l) : color(0),
+            'opacity="' + (solid ? 1 : p) + '"',
+          );
         }
+      }
     } else if (l.type === 2) {
       out += arc(0, 1440, r, w, "#edf0f6");
       names.forEach((_, j) => {
@@ -537,7 +560,7 @@ function tick() {
             "</div>"
           : "");
   const rows = [];
-  const active = s.rings
+  const entries = orderedLayers()
     .filter((l) => !l.hide)
     .map((l) => {
       let hits = [],
@@ -559,22 +582,69 @@ function tick() {
           if (Math.min(...a) - 2 <= delta && Math.max(...a) + 2 >= delta)
             hits.push(j + 2);
         });
-      for (const p of hits) rows.push({ p, name: l.name });
-      return hits
-        .map(
-          (p) =>
-            '<div class="row active">' +
-            dot(color(p)) +
-            '<b class="grow">' +
-            label(p) +
-            "</b><span>" +
-            esc(l.name) +
-            "</span></div>",
-        )
-        .join("");
+      if (!hits.length) return null;
+      const size = l.textSize ?? 13;
+      const items =
+        l.type === 1 && l.transition === "Hard mix" && hits.length === 2
+          ? [{ fill: mixColor(l), text: "Day / night" }]
+          : hits.map((p) => ({ fill: color(p), text: label(p) }));
+      if (!l.muted)
+        for (const item of items) rows.push({ ...item, name: l.name, size });
+      return { l, items, size };
     })
-    .join("");
-  if ($("#active")) $("#active").innerHTML = active;
+    .filter(Boolean);
+  if ($("#active")) {
+    const active =
+      entries
+        .map(({ l, items, size }, pos) => {
+          const i = s.rings.indexOf(l);
+          const control = (action, text, title, disabled) =>
+            '<button data-do="' +
+            action +
+            i +
+            '" aria-label="' +
+            title +
+            " " +
+            esc(l.name) +
+            '" title="' +
+            title +
+            '" ' +
+            (disabled ? "disabled" : "") +
+            ">" +
+            text +
+            "</button>";
+          const action = l.muted ? "Unmute" : "Mute";
+          return (
+            '<div class="active" data-layer="' +
+            i +
+            '"><button class="activityLabel" data-do="mute' +
+            i +
+            '" aria-pressed="' +
+            !!l.muted +
+            '" title="' +
+            action +
+            ' in Active now" style="font-size:' +
+            size +
+            'px">' +
+            items
+              .map((item) => "<b>" + dot(item.fill) + item.text + "</b>")
+              .join("") +
+            "<span>" +
+            esc(l.name) +
+            '</span></button><div class="tools">' +
+            control("smaller", "A−", "Decrease text size", size <= 11) +
+            control("larger", "A+", "Increase text size", size >= 21) +
+            control("raise", "↑", "Move up", pos === 0) +
+            control("lower", "↓", "Move down", pos === entries.length - 1) +
+            "</div></div>"
+          );
+        })
+        .join("") || "<small>No active layers</small>";
+    if ($("#active").dataset.content !== active) {
+      $("#active").innerHTML = active;
+      $("#active").dataset.content = active;
+    }
+  }
   if (s.center === "Active now") {
     const step = Math.min(30, 138 / Math.max(1, rows.length)),
       top = (-step * rows.length) / 2;
@@ -583,26 +653,27 @@ function tick() {
       txt("Active now", 17, "#315ff5", top - 15) +
       (rows.length
         ? rows
-            .map(({ p, name }, i) => {
+            .map(({ fill, text, name, size }, i) => {
               const y = top + (i + 0.5) * step;
               return (
                 '<g transform="translate(0 ' +
                 y +
                 ')"><title>' +
-                label(p) +
+                text +
                 " · " +
                 esc(name) +
                 '</title><g transform="translate(-88 0)">' +
-                circle(Math.min(5, step * 0.26), color(p)) +
+                circle(Math.min(5, step * 0.26), fill) +
                 "</g>" +
-                txt(label(p), Math.min(13, step * 0.73)).replace(
+                txt(text, size * Math.min(1, step / 26)).replace(
                   'text-anchor="middle"',
                   'text-anchor="start" x="-77"',
                 ) +
-                txt(esc(name), Math.min(11, step * 0.67), "#60708a").replace(
-                  'text-anchor="middle"',
-                  'text-anchor="end" x="92"',
-                ) +
+                txt(
+                  esc(name),
+                  (size - 2) * Math.min(1, step / 26),
+                  "#60708a",
+                ).replace('text-anchor="middle"', 'text-anchor="end" x="92"') +
                 "</g>"
               );
             })
@@ -793,7 +864,7 @@ function render() {
       btn("add", "plus", "Add layer", "add") +
       '<hr><div class="row" style="color:#315ff5">' +
       icon("activity") +
-      '<h3 style="color:#172136">Active now</h3></div><div id="active"></div><hr>' +
+      '<h3 style="color:#172136">Active now</h3></div><small>Click a label to mute or restore it here and in the clock center.</small><div id="active"></div><hr>' +
       row(
         icon("sun") + " " + fmt(days[1].rise) + "  ·  " + fmt(days[1].set),
         '<small style="text-transform:capitalize">' +
@@ -812,6 +883,18 @@ function render() {
       ) +
       field("Layer name", k + "name", l.name) +
       select("Fill", k + "type", types[l.type], types);
+    if (l.type === 1) {
+      html += select(
+        "Day / night overlap",
+        k + "transition",
+        l.transition ?? "Blur",
+        ["Blur", "Hard mix"],
+      );
+      if (l.transition === "Hard mix")
+        html +=
+          field("Overlap color", k + "mixColor", mixColor(l), "color") +
+          "<small>One solid color marks times that are daylight on some forecast days and night on others.</small>";
+    }
     if (l.type === 3) {
       html +=
         field("Segments", k + "n", l.n, "number", 'min="1" max="288"') +
@@ -1052,10 +1135,29 @@ face.onclick = (e) => {
   }
 };
 document.onclick = (e) => {
-  let a = e.target.closest("button")?.dataset.do;
+  let a = e.target.closest("[data-do]")?.dataset.do;
   if (!a) return;
   let i = Number(a.match(/\d+/)?.[0]),
     l = s.rings[edit];
+  if (/^(mute|larger|smaller|raise|lower)\d+$/.test(a)) {
+    const layer = s.rings[i],
+      el = e.target.closest(".active");
+    const neighbor = a.startsWith("raise")
+      ? el.previousElementSibling
+      : el.nextElementSibling;
+    change(() => {
+      if (a.startsWith("mute")) layer.muted = !layer.muted;
+      else if (a.startsWith("larger") || a.startsWith("smaller"))
+        layer.textSize =
+          (layer.textSize ?? 13) + (a.startsWith("larger") ? 2 : -2);
+      else if (neighbor) {
+        const other = s.rings[+neighbor.dataset.layer];
+        orderedLayers().forEach((ring, index) => (ring.priority = index));
+        [layer.priority, other.priority] = [other.priority, layer.priority];
+      }
+    });
+    return;
+  }
   if (a === "close") dialog.close();
   else if (a === "rename")
     modal("Rename clock", field("Clock name", "title", s.title));

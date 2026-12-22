@@ -356,3 +356,46 @@ dialog::backdrop {
     font-size: 12px;
   }
 }
+#active .active {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 6px 0;
+  border-bottom: 1px solid var(--line);
+  padding: 4px 0;
+}
+.activityLabel {
+  display: block;
+  text-align: left;
+  flex: 1;
+  min-width: 0;
+  padding: 6px 3px;
+}
+.activityLabel .dot {
+  margin-right: 7px;
+}
+.activityLabel span {
+  display: block;
+  font-size: 0.87em;
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+}
+.activityLabel[aria-pressed="true"] {
+  opacity: 0.55;
+  text-decoration: line-through;
+}
+.tools {
+  display: flex;
+  gap: 2px;
+}
+.tools button {
+  padding: 0;
+  width: 30px;
+  height: 32px;
+  background: #f4f6fa;
+  font-size: 14px;
+}
+.tools button:hover {
+  background: #e4ecff;
+  color: var(--blue);
+}
