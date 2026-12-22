@@ -333,7 +333,8 @@ function draw() {
   compute();
   let list = s.rings.filter((r) => !r.hide),
     total = list.reduce((n, r) => n + r.w, 0),
-    rad = 132,
+    inner = s.center === "None" ? 0 : 132,
+    rad = inner,
     gap = Math.min(5, 28 / list.length),
     out =
       '<defs><filter id="shadow" x="-40%" y="-40%" width="180%" height="180%"><feDropShadow dx="0" dy="4" stdDeviation="11" flood-color="#263e76" flood-opacity=".11"/></filter></defs><circle r="325" fill="white" filter="url(#shadow)"/>',
@@ -344,7 +345,7 @@ function draw() {
   let badges = [];
   for (let l of list) {
     let i = s.rings.indexOf(l),
-      w = (l.w / total) * (152 - gap * (list.length - 1)),
+      w = (l.w / total) * (284 - inner - gap * (list.length - 1)),
       r = rad + w / 2;
     geometry.push({ i, lo: rad, hi: rad + w });
     out += '<g data-ring="' + i + '">';
@@ -480,7 +481,10 @@ function draw() {
       txt(pad(k), k % 6 ? 12 : 15, k % 6 ? "#71809a" : "#121f39"),
     );
   face.innerHTML =
-    out + '<g pointer-events="none">' + decor + '<g id="needle"></g></g>';
+    out +
+    '<g pointer-events="none">' +
+    decor +
+    '<g id="activeCenter"></g><g id="needle"></g></g>';
   tick();
 }
 function tick() {
@@ -497,10 +501,11 @@ function tick() {
       .flatMap((day) => day.prayers)
       .filter((p) => p.at > d)
       .sort((a, b) => a.at - b.at)[0];
+  const start = s.center === "None" ? 0 : 116;
   $("#needle").innerHTML =
-    line(t, 116, 300, "white", 5) +
-    line(t, 116, 300, "#192539", 2.6) +
-    [116, 300]
+    line(t, start, 300, "white", 5) +
+    line(t, start, 300, "#192539", 2.6) +
+    [start, 300]
       .map((r) =>
         group(
           t,
@@ -510,62 +515,107 @@ function tick() {
       )
       .join("");
   $("#center").innerHTML =
-    '<div class="live">LIVE</div><time>' +
-    fmt(now) +
-    "</time>" +
-    d.toLocaleDateString("en-US", {
-      timeZone: s.zone,
-      weekday: "short",
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-    }) +
-    (next
-      ? '<div class="pill">' +
-        dot(color(next.j + 2)) +
-        "Next · " +
-        names[next.j] +
-        " " +
-        fmt(next.m) +
-        "</div>"
-      : "");
-  if ($("#active"))
-    $("#active").innerHTML = s.rings
-      .filter((l) => !l.hide)
-      .map((l) => {
-        let hits = [],
-          forecast = days.slice(1, 1 + s.days);
-        if (l.type === 3) hits.push(l.paint[Math.floor((now * l.n) / 1440)]);
-        else if (l.type < 2)
-          hits = [
-            ...new Set(
-              (l.type ? forecast : [days[1]]).map((d) =>
-                mod(now - d.rise) < mod(d.set - d.rise) ? 0 : 1,
-              ),
+    s.center === "None" || s.center === "Active now"
+      ? ""
+      : '<div class="live">LIVE</div><time>' +
+        fmt(now) +
+        "</time>" +
+        d.toLocaleDateString("en-US", {
+          timeZone: s.zone,
+          weekday: "short",
+          month: "short",
+          day: "numeric",
+          year: "numeric",
+        }) +
+        (next
+          ? '<div class="pill">' +
+            dot(color(next.j + 2)) +
+            "Next · " +
+            names[next.j] +
+            " " +
+            fmt(next.m) +
+            "</div>"
+          : "");
+  const rows = [];
+  const active = s.rings
+    .filter((l) => !l.hide)
+    .map((l) => {
+      let hits = [],
+        forecast = days.slice(1, 1 + s.days);
+      if (l.type === 3) hits.push(l.paint[Math.floor((now * l.n) / 1440)]);
+      else if (l.type < 2)
+        hits = [
+          ...new Set(
+            (l.type ? forecast : [days[1]]).map((d) =>
+              mod(now - d.rise) < mod(d.set - d.rise) ? 0 : 1,
             ),
-          ];
-        else
-          names.forEach((_, j) => {
-            let ref = days[1].prayers[j].m,
-              a = forecast.map((d) => mod(d.prayers[j].m - ref + 720) - 720),
-              delta = mod(now - ref + 720) - 720;
-            if (Math.min(...a) - 2 <= delta && Math.max(...a) + 2 >= delta)
-              hits.push(j + 2);
-          });
-        return hits
-          .map(
-            (p) =>
-              '<div class="row active">' +
-              dot(color(p)) +
-              '<b class="grow">' +
-              label(p) +
-              "</b><span>" +
-              esc(l.name) +
-              "</span></div>",
-          )
-          .join("");
-      })
-      .join("");
+          ),
+        ];
+      else
+        names.forEach((_, j) => {
+          let ref = days[1].prayers[j].m,
+            a = forecast.map((d) => mod(d.prayers[j].m - ref + 720) - 720),
+            delta = mod(now - ref + 720) - 720;
+          if (Math.min(...a) - 2 <= delta && Math.max(...a) + 2 >= delta)
+            hits.push(j + 2);
+        });
+      for (const p of hits) rows.push({ p, name: l.name });
+      return hits
+        .map(
+          (p) =>
+            '<div class="row active">' +
+            dot(color(p)) +
+            '<b class="grow">' +
+            label(p) +
+            "</b><span>" +
+            esc(l.name) +
+            "</span></div>",
+        )
+        .join("");
+    })
+    .join("");
+  if ($("#active")) $("#active").innerHTML = active;
+  if (s.center === "Active now") {
+    const step = Math.min(30, 138 / Math.max(1, rows.length)),
+      top = (-step * rows.length) / 2;
+
+    $("#activeCenter").innerHTML =
+      txt("Active now", 17, "#315ff5", top - 15) +
+      (rows.length
+        ? rows
+            .map(({ p, name }, i) => {
+              const y = top + (i + 0.5) * step;
+              return (
+                '<g transform="translate(0 ' +
+                y +
+                ')"><title>' +
+                label(p) +
+                " · " +
+                esc(name) +
+                '</title><g transform="translate(-88 0)">' +
+                circle(Math.min(5, step * 0.26), color(p)) +
+                "</g>" +
+                txt(label(p), Math.min(13, step * 0.73)).replace(
+                  'text-anchor="middle"',
+                  'text-anchor="start" x="-77"',
+                ) +
+                txt(esc(name), Math.min(11, step * 0.67), "#60708a").replace(
+                  'text-anchor="middle"',
+                  'text-anchor="end" x="92"',
+                ) +
+                "</g>"
+              );
+            })
+            .join("")
+        : txt("No active layers", 13, "#60708a", 14));
+    for (const node of document.querySelectorAll("#activeCenter text[x]")) {
+      const limit = node.getAttribute("x") === "-77" ? 65 : 97;
+      const original = node.textContent;
+      let n = Math.min(40, original.length);
+      while (n > 0 && node.getComputedTextLength() > limit)
+        node.textContent = original.slice(0, --n) + "…";
+    }
+  }
 }
 const field = (title, k, val, type = "text", attrs = "") =>
     "<label>" +
@@ -688,6 +738,11 @@ function render() {
         "<h3>Clock layers</h3>",
         btn("settings", "sliders-horizontal", "", "", "Forecast and prayers"),
       ) +
+      select("Center circle", "center", s.center ?? "Default clock", [
+        "Default clock",
+        "Active now",
+        "None",
+      ]) +
       s.rings
         .map((l, i) => {
           let colors = (
@@ -1037,7 +1092,10 @@ document.onclick = (e) => {
       .replace("</svg>END", "")
       .replace(
         /<\/svg>$/,
-        txt(fmt(now), 56) + txt(esc(s.title), 16, "#63718a", 43) + "</svg>",
+        (s.center === "Active now" || s.center === "None"
+          ? ""
+          : txt(fmt(now), 56) + txt(esc(s.title), 16, "#63718a", 43)) +
+          "</svg>",
       );
     let link = document.createElement("a");
     link.href = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
