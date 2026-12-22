@@ -227,30 +227,46 @@ function compute() {
     let noon = new Date(Date.parse(dateKey + "T12:00Z") + (i - 1) * 86400000),
       solar = Sun.getTimes(noon, place.lat, place.lon),
       times = timesFor(place, noon.toISOString().slice(0, 10)).times;
-    let prayers = s.rules.map(({ base, value, offset, time }, j) => {
-      let d = times[names[j].toLowerCase()].instant,
-        missing = false;
-      if (base === "Sunrise") d = solar.sunrise;
-      if (base === "Sunset") d = solar.sunset;
-      if (base.includes("°")) {
-        let cross = crossing(
-          noon,
-          base.split(" ")[0],
-          base.includes("rising"),
-          value,
+    let prayers = s.rules.map(
+      ({ base, value, offset, time, percent = 50 }, j) => {
+        let d = times[names[j].toLowerCase()].instant,
+          missing = false;
+        if (base === "Daytime %" || base === "Nighttime %") {
+          let { sunrise: start, sunset: end } = solar;
+          if (base === "Nighttime %") {
+            const beforeDawn = names[j] === "Fajr";
+            const adjacent = Sun.getTimes(
+              new Date(+noon + (beforeDawn ? -1 : 1) * 86400000),
+              place.lat,
+              place.lon,
+            );
+            start = beforeDawn ? adjacent.sunset : solar.sunset;
+            end = beforeDawn ? solar.sunrise : adjacent.sunrise;
+          }
+          d = new Date(+start + ((end - start) * percent) / 100);
+        }
+        if (base === "Sunrise") d = solar.sunrise;
+        if (base === "Sunset") d = solar.sunset;
+        if (base.includes("°")) {
+          let cross = crossing(
+            noon,
+            base.split(" ")[0],
+            base.includes("rising"),
+            value,
+          );
+          missing = !cross;
+          if (cross) d = cross;
+        }
+        if (base === "Fixed time") {
+          let [h, m] = time.split(":");
+          d = new Date(+noon + (+h * 60 + +m - minute(noon)) * 60000);
+        }
+        let at = new Date(
+          +d + (offset + (base === "Clock degrees" ? value * 4 : 0)) * 60000,
         );
-        missing = !cross;
-        if (cross) d = cross;
-      }
-      if (base === "Fixed time") {
-        let [h, m] = time.split(":");
-        d = new Date(+noon + (+h * 60 + +m - minute(noon)) * 60000);
-      }
-      let at = new Date(
-        +d + (offset + (base === "Clock degrees" ? value * 4 : 0)) * 60000,
-      );
-      return { at, m: minute(at), j, missing };
-    });
+        return { at, m: minute(at), j, missing };
+      },
+    );
     return { rise: minute(solar.sunrise), set: minute(solar.sunset), prayers };
   });
 }
@@ -838,6 +854,8 @@ function settings() {
               "Fixed time",
               "Sunrise",
               "Sunset",
+              "Daytime %",
+              "Nighttime %",
               "Clock degrees",
               "Sun rising °",
               "Sun setting °",
@@ -846,15 +864,30 @@ function settings() {
             ]) +
             (r.base === "Fixed time"
               ? field("Time", k + "time", r.time, "time")
-              : r.base.includes("°") || r.base === "Clock degrees"
+              : r.base.endsWith("%")
                 ? field(
-                    "Degrees",
-                    k + "value",
-                    r.value,
+                    "Percentage (0–100)",
+                    k + "percent",
+                    r.percent ?? 50,
                     "number",
-                    'min="-90" max="90" step=".1"',
-                  )
-                : "") +
+                    'min="0" max="100" step="any"',
+                  ) +
+                  "<small>" +
+                  (r.base === "Daytime %"
+                    ? "0% sunrise · 100% sunset"
+                    : j === 0
+                      ? "0% previous sunset · 100% today’s sunrise"
+                      : "0% sunset · 100% next sunrise") +
+                  ". 50% is halfway through.</small>"
+                : r.base.includes("°") || r.base === "Clock degrees"
+                  ? field(
+                      "Degrees",
+                      k + "value",
+                      r.value,
+                      "number",
+                      'min="-90" max="90" step=".1"',
+                    )
+                  : "") +
             field(
               "Minute adjustment",
               k + "offset",
@@ -888,6 +921,7 @@ document.onchange = (e) => {
     render();
     return;
   }
+  if (path.endsWith(".percent") && !el.value.trim()) el.value = 50;
   if (!el.value.trim()) {
     render();
     return;
@@ -899,6 +933,7 @@ document.onchange = (e) => {
     el.type === "number" || el.type === "range"
       ? Math.max(+el.min, Math.min(+el.max, +el.value))
       : el.value;
+  if (last === "percent") el.value = v;
   if (["days", "n"].includes(last)) v = Math.round(v);
   change(() => {
     if (last === "n")
