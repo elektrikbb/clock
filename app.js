@@ -389,15 +389,22 @@ function skyMarker(event, r) {
       glyph[event.title],
   );
 }
+let outerRadius, fitZoom;
 function draw() {
   compute();
   let list = s.rings.filter((r) => !r.hide),
-    total = list.reduce((n, r) => n + r.w, 0),
     inner = s.center === "None" ? 0 : 132,
     rad = inner,
-    gap = Math.min(5, 28 / list.length),
-    out =
-      '<defs><filter id="shadow" x="-40%" y="-40%" width="180%" height="180%"><feDropShadow dx="0" dy="4" stdDeviation="11" flood-color="#263e76" flood-opacity=".11"/></filter></defs><circle r="325" fill="white" filter="url(#shadow)"/>',
+    gap = 5;
+  outerRadius =
+    inner +
+    list.reduce((sum, l) => sum + l.w, 0) +
+    gap * Math.max(0, list.length - 1);
+  fitZoom = Math.min(1, 372 / (outerRadius + 79));
+  let out =
+      '<defs><filter id="shadow" x="-40%" y="-40%" width="180%" height="180%"><feDropShadow dx="0" dy="4" stdDeviation="11" flood-color="#263e76" flood-opacity=".11"/></filter></defs><circle r="' +
+      (outerRadius + (s.scale === "Off" ? 3 : 41)) +
+      '" fill="white" filter="url(#shadow)"/>',
     decor = "",
     today = days[1],
     forecast = days.slice(1, 1 + s.days);
@@ -405,7 +412,7 @@ function draw() {
   let badges = [];
   for (let l of list) {
     let i = s.rings.indexOf(l),
-      w = (l.w / total) * (284 - inner - gap * (list.length - 1)),
+      w = l.w,
       r = rad + w / 2;
     geometry.push({ i, lo: rad, hi: rad + w });
     out += '<g data-ring="' + i + '">';
@@ -515,9 +522,9 @@ function draw() {
     if (l.marks === "Prayers")
       today.prayers.forEach(({ m, j }, k) => {
         let c = color(j + 2),
-          [x, y] = point(m, 351);
-        x = Math.max(-344, Math.min(344, x));
-        y = Math.max(-348, Math.min(348, y));
+          [x, y] = point(m, outerRadius + 67);
+        x = Math.max(-outerRadius - 60, Math.min(outerRadius + 60, x));
+        y = Math.max(-outerRadius - 55, Math.min(outerRadius + 55, y));
         let shift = y < 0 ? 32 : -32;
         while (
           badges.some(([a, b]) => Math.abs(a - x) < 106 && Math.abs(b - y) < 31)
@@ -556,8 +563,7 @@ function draw() {
       });
     rad += gap;
   }
-  if (s.scale === "Off") out = out.replace('r="325"', 'r="287"');
-  else {
+  if (s.scale !== "Off") {
     out += '<g id="scale">';
     const step = parseInt(s.scale ?? "15 min");
     for (let t = 0; t < 1440; t += step) {
@@ -565,8 +571,8 @@ function draw() {
         quarter = t % 15 === 0;
       out += line(
         t,
-        289,
-        major ? 299 : quarter ? 295 : 292,
+        outerRadius + 5,
+        outerRadius + (major ? 15 : quarter ? 11 : 8),
         major ? "#526078" : "#94a1b7",
         major ? 1.7 : 1,
       );
@@ -574,7 +580,7 @@ function draw() {
     for (let k = 0; k < 24; k++)
       out += group(
         k * 60,
-        312,
+        outerRadius + 28,
         txt(pad(k), k % 6 ? 12 : 15, k % 6 ? "#71809a" : "#121f39"),
       );
     out += "</g>";
@@ -585,7 +591,13 @@ function draw() {
       (s.gridOpacity ?? 22) / 100 +
       '">';
     for (let t = 0; t < 1440; t += parseInt(s.grid))
-      out += line(t, inner, 284, s.gridColor ?? "#182640", t % 60 ? 0.8 : 1.7);
+      out += line(
+        t,
+        inner,
+        outerRadius,
+        s.gridColor ?? "#182640",
+        t % 60 ? 0.8 : 1.7,
+      );
     out += "</g>";
   }
   face.innerHTML =
@@ -610,7 +622,7 @@ function tick() {
       .filter((p) => p.at > d)
       .sort((a, b) => a.at - b.at)[0];
   const start = s.center === "None" ? 0 : 116;
-  const tip = s.scale === "Off" ? 284 : 300;
+  const tip = outerRadius + (s.scale === "Off" ? 0 : 16);
   $("#needle").innerHTML =
     line(t, start, tip, "white", 5) +
     line(t, start, tip, "#192539", 2.6) +
@@ -1063,7 +1075,20 @@ function render() {
         "</div>";
     } else html += btn("legend", "palette", "Edit fill colors", "box");
     html +=
-      field("Relative width", k + "w", l.w, "range", 'min="5" max="90"') +
+      field(
+        "Absolute width (dial units)",
+        k + "w",
+        l.w,
+        "number",
+        'min="1" max="500" step="any"',
+      ) +
+      field(
+        "Adjust width",
+        k + "w",
+        l.w,
+        "range",
+        'min="1" max="' + Math.max(100, l.w) + '"',
+      ) +
       row(
         field(
           "Stroke width",
@@ -1249,7 +1274,7 @@ function applyView() {
   $("#zoomValue").textContent = Math.round(z * 100) + "%";
 }
 function zoomAt(value, x = 0, y = 0) {
-  const next = Math.min(2, Math.max(0.5, value));
+  const next = Math.min(2, Math.max(Math.min(0.5, fitZoom), value));
   panX = x + ((panX - x) * next) / z;
   panY = y + ((panY - y) * next) / z;
   z = next;
@@ -1390,7 +1415,14 @@ document.onclick = (e) => {
         "<svg",
         '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1116" font-family="Arial"',
       )
-      .replace("</svg>END", "")
+      .replace(
+        /viewBox="[^"]+"/,
+        'viewBox="' +
+          [-400 / fitZoom, -372 / fitZoom, 800 / fitZoom, 744 / fitZoom].join(
+            " ",
+          ) +
+          '"',
+      )
       .replace(
         /<\/svg>$/,
         (s.center === "Active now" || s.center === "None"
@@ -1413,7 +1445,7 @@ document.onclick = (e) => {
   } else if (["plus", "minus", "fit"].includes(a)) {
     if (a === "fit") {
       panX = panY = 0;
-      z = 1;
+      z = fitZoom;
       applyView();
     } else zoomAt(z + (a === "plus" ? 0.1 : -0.1));
   } else if (a.startsWith("hide"))
