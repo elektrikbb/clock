@@ -862,8 +862,9 @@ function render() {
     btn("export", "download", '<span class="hide">Export</span>', "primary");
   $("#zoom").innerHTML =
     btn("minus", "minus") +
+    '<span id="zoomValue" title="Scroll to zoom · Middle-drag to pan">' +
     Math.round(z * 100) +
-    "%" +
+    "%</span>" +
     btn("plus", "plus") +
     '<i class="divider"></i>' +
     btn("fit", "maximize", "", "", "Fit clock") +
@@ -1237,6 +1238,62 @@ panel.ondrop = (e) => {
   let target = e.target.closest(".layer");
   if (target) move(dragging, +target.dataset.index);
 };
+const stage = $("#stage"),
+  viewport = stage.parentElement;
+let panX = 0,
+  panY = 0,
+  pan = null;
+function applyView() {
+  stage.style.transform =
+    "translate(" + panX + "px," + panY + "px) scale(" + z + ")";
+  $("#zoomValue").textContent = Math.round(z * 100) + "%";
+}
+function zoomAt(value, x = 0, y = 0) {
+  const next = Math.min(2, Math.max(0.5, value));
+  panX = x + ((panX - x) * next) / z;
+  panY = y + ((panY - y) * next) / z;
+  z = next;
+  applyView();
+}
+viewport.addEventListener(
+  "wheel",
+  (e) => {
+    if (e.ctrlKey || e.metaKey || !e.deltaY) return;
+    e.preventDefault();
+    const box = viewport.getBoundingClientRect();
+    const delta =
+      e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? box.height : 1);
+    zoomAt(
+      z * Math.exp(-delta * 0.0015),
+      e.clientX - box.left - box.width / 2,
+      e.clientY - box.top - box.height / 2,
+    );
+  },
+  { passive: false },
+);
+viewport.addEventListener("mousedown", (e) => {
+  if (e.button === 1) e.preventDefault();
+});
+viewport.addEventListener("pointerdown", (e) => {
+  if (e.button !== 1) return;
+  viewport.setPointerCapture(e.pointerId);
+  pan = { id: e.pointerId, x: e.clientX, y: e.clientY };
+  viewport.style.cursor = "grabbing";
+});
+viewport.addEventListener("pointermove", (e) => {
+  if (pan?.id !== e.pointerId) return;
+  panX += e.clientX - pan.x;
+  panY += e.clientY - pan.y;
+  pan.x = e.clientX;
+  pan.y = e.clientY;
+  applyView();
+});
+viewport.addEventListener("lostpointercapture", (e) => {
+  if (pan?.id === e.pointerId) {
+    pan = null;
+    viewport.style.cursor = "";
+  }
+});
 face.onclick = (e) => {
   let pt = new DOMPoint(e.clientX, e.clientY).matrixTransform(
       face.getScreenCTM().inverse(),
@@ -1354,12 +1411,11 @@ document.onclick = (e) => {
     brush = 9;
     save();
   } else if (["plus", "minus", "fit"].includes(a)) {
-    z =
-      a === "fit"
-        ? 1
-        : Math.min(2, Math.max(0.5, z + (a === "plus" ? 0.1 : -0.1)));
-    $("#stage").style.transform = "scale(" + z + ")";
-    render();
+    if (a === "fit") {
+      panX = panY = 0;
+      z = 1;
+      applyView();
+    } else zoomAt(z + (a === "plus" ? 0.1 : -0.1));
   } else if (a.startsWith("hide"))
     change(() => (s.rings[i].hide = !s.rings[i].hide));
   else if (a.startsWith("paint")) change(() => (l.paint[i] = brush));
