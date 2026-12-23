@@ -249,6 +249,30 @@ function crossing(noon, body, up, angle) {
     prev = a;
   }
 }
+// Only the date survives a reload. Local ephemerides and prayer data are shared
+// across overlapping forecast windows, independently of display and rule edits.
+for (const layer of s.rings) {
+  if (layer.snapshot) {
+    layer.startDate = layer.snapshot.date;
+    delete layer.snapshot;
+  }
+}
+const rawDays = new Map(),
+  windows = new Map();
+function rawDay(timestamp) {
+  const key = s.city + "|" + timestamp;
+  if (!rawDays.has(key)) {
+    if (rawDays.size >= 1200) rawDays.delete(rawDays.keys().next().value);
+    const noon = new Date(timestamp);
+    rawDays.set(key, {
+      noon,
+      solar: Sun.getTimes(noon, place.lat, place.lon),
+      times: timesFor(place, noon.toISOString().slice(0, 10)).times,
+      crossings: new Map(),
+    });
+  }
+  return rawDays.get(key);
+}
 function compute() {
   clock = new Intl.DateTimeFormat("en-GB", {
     timeZone: s.zone,
@@ -261,62 +285,91 @@ function compute() {
     timeZone: "Africa/Casablanca",
   });
   moon = Moon.datasForDay(new Date()).phase.replaceAll("_", " ").toLowerCase();
-  let key = JSON.stringify([dateKey, s.city, s.zone, s.days, s.rules]);
+  const starts = [
+    ...new Set(
+      s.rings
+        .filter((l) => !l.hide && (l.type === 1 || l.type === 2))
+        .map((l) => l.startDate ?? dateKey),
+    ),
+  ];
+  const key = JSON.stringify([
+    dateKey,
+    s.city,
+    s.zone,
+    s.days,
+    s.rules,
+    starts,
+  ]);
   if (key === cached) return;
-  cached = key;
-  days = range(Math.max(2, s.days) + 2).map((i) => {
-    let noon = new Date(Date.parse(dateKey + "T12:00Z") + (i - 1) * 86400000),
-      solar = Sun.getTimes(noon, place.lat, place.lon),
-      times = timesFor(place, noon.toISOString().slice(0, 10)).times;
-    let prayers = s.rules.map(
-      ({ base, value, offset, time, percent = 50 }, j) => {
-        let d = times[names[j].toLowerCase()].instant,
-          missing = false;
-        if (base === "Daytime %" || base === "Nighttime %") {
-          let { sunrise: start, sunset: end } = solar;
-          if (base === "Nighttime %") {
-            const beforeDawn = names[j] === "Fajr";
-            const adjacent = Sun.getTimes(
-              new Date(+noon + (beforeDawn ? -1 : 1) * 86400000),
-              place.lat,
-              place.lon,
-            );
-            start = beforeDawn ? adjacent.sunset : solar.sunset;
-            end = beforeDawn ? solar.sunrise : adjacent.sunrise;
-          }
-          d = new Date(+start + ((end - start) * percent) / 100);
-        }
-        if (base === "Sunrise") d = solar.sunrise;
-        if (base === "Sunset") d = solar.sunset;
-        if (base.includes("°")) {
-          let cross = crossing(
-            noon,
-            base.split(" ")[0],
-            base.includes("rising"),
-            value,
-          );
-          missing = !cross;
-          if (cross) d = cross;
-        }
-        if (base === "Fixed time") {
-          let [h, m] = time.split(":");
-          d = new Date(+noon + (+h * 60 + +m - minute(noon)) * 60000);
-        }
-        let at = new Date(
-          +d + (offset + (base === "Clock degrees" ? value * 4 : 0)) * 60000,
-        );
-        return { at, m: minute(at), j, missing };
-      },
+  const calculated = new Map();
+  function dayAt(timestamp) {
+    if (!calculated.has(timestamp))
+      calculated.set(timestamp, adjustDay(rawDay(timestamp)));
+    return calculated.get(timestamp);
+  }
+  days = range(4).map((i) =>
+    dayAt(Date.parse(dateKey + "T12:00Z") + (i - 1) * 86400000),
+  );
+  windows.clear();
+  for (const start of starts) {
+    const first = Date.parse(start + "T12:00Z");
+    windows.set(
+      start,
+      range(s.days).map((i) => dayAt(first + i * 86400000)),
     );
-    return {
-      solarNoon: solar.solarNoon,
-      evenings: new Map(),
-      noon: minute(solar.solarNoon),
-      rise: minute(solar.sunrise),
-      set: minute(solar.sunset),
-      prayers,
-    };
-  });
+  }
+  cached = key;
+}
+function adjustDay({ noon, solar, times, crossings }) {
+  let prayers = s.rules.map(
+    ({ base, value, offset, time, percent = 50 }, j) => {
+      let d = times[names[j].toLowerCase()].instant,
+        missing = false;
+      if (base === "Daytime %" || base === "Nighttime %") {
+        let { sunrise: start, sunset: end } = solar;
+        if (base === "Nighttime %") {
+          const beforeDawn = names[j] === "Fajr";
+          const adjacent = rawDay(
+            +noon + (beforeDawn ? -1 : 1) * 86400000,
+          ).solar;
+          start = beforeDawn ? adjacent.sunset : solar.sunset;
+          end = beforeDawn ? solar.sunrise : adjacent.sunrise;
+        }
+        d = new Date(+start + ((end - start) * percent) / 100);
+      }
+      if (base === "Sunrise") d = solar.sunrise;
+      if (base === "Sunset") d = solar.sunset;
+      if (base.includes("°")) {
+        const id = base + value;
+        if (!crossings.has(id)) {
+          if (crossings.size >= 32) crossings.clear();
+          crossings.set(
+            id,
+            crossing(noon, base.split(" ")[0], base.includes("rising"), value),
+          );
+        }
+        const cross = crossings.get(id);
+        missing = !cross;
+        if (cross) d = cross;
+      }
+      if (base === "Fixed time") {
+        let [h, m] = time.split(":");
+        d = new Date(+noon + (+h * 60 + +m - minute(noon)) * 60000);
+      }
+      let at = new Date(
+        +d + (offset + (base === "Clock degrees" ? value * 4 : 0)) * 60000,
+      );
+      return { at, m: minute(at), j, missing };
+    },
+  );
+  return {
+    solarNoon: solar.solarNoon,
+    evenings: new Map(),
+    noon: minute(solar.solarNoon),
+    rise: minute(solar.sunrise),
+    set: minute(solar.sunset),
+    prayers,
+  };
 }
 const point = (t, r) => [
   Math.sin((t * Math.PI) / 720) * r,
@@ -502,14 +555,16 @@ function skyMarker(event, r, scale) {
 }
 let outerRadius, fitZoom;
 function forecastFor(layer) {
-  return layer.snapshot?.days ?? days.slice(1, 1 + s.days);
+  return layer.type === 1 || layer.type === 2
+    ? windows.get(layer.startDate ?? dateKey)
+    : [days[1]];
 }
 function lockButton(l, i, full = false) {
   if (l.type !== 1 && l.type !== 2) return "";
-  const title = l.snapshot ? "Unlock forecast" : "Lock forecast";
+  const title = l.startDate ? "Unlock start date" : "Lock start date";
   return btn(
     "freeze" + i,
-    l.snapshot ? "lock" : "lock-open",
+    l.startDate ? "lock" : "lock-open",
     full ? title : "",
     full ? "box" : "",
     title,
@@ -1136,8 +1191,8 @@ function render() {
                 ? "Today · Advanced"
                 : "Today · Sun & moon"
               : l.type < 3
-                ? l.snapshot
-                  ? l.snapshot.days.length + " days · Locked"
+                ? l.startDate
+                  ? s.days + " days · Locked"
                   : s.days +
                     " days · " +
                     (l.type === 1 ? "Overlap" : "5 prayers")
@@ -1183,24 +1238,24 @@ function render() {
           btn("out", "arrow-down", "", "", "Move outward"),
       ) +
       field("Layer name", k + "name", l.name) +
-      (l.snapshot
+      (l.startDate
         ? "<small>" +
           types[l.type] +
           " · " +
-          l.snapshot.days.length +
+          s.days +
           " days from " +
-          esc(l.snapshot.date) +
+          esc(l.startDate) +
           " · " +
-          esc(l.snapshot.zone) +
+          esc(s.zone) +
           "</small>"
         : select("Fill", k + "type", types[l.type], types));
     if (l.type === 1 || l.type === 2)
       html +=
         lockButton(l, edit, true) +
         "<p>" +
-        (l.snapshot
-          ? "Prediction and markers are frozen. Unlock to use current settings."
-          : "Keep this forecast and its markers unchanged as dates and settings change.") +
+        (l.startDate
+          ? "The start date stays fixed. Prayer settings and forecast length still apply."
+          : "Pin today as the start date. Unlock to start from the current day again.") +
         "</p>";
     if (l.type === 0) {
       html += select(
@@ -1611,17 +1666,8 @@ document.onclick = (e) => {
     const layer = s.rings[i];
     compute();
     change(() => {
-      if (layer.snapshot) delete layer.snapshot;
-      else
-        layer.snapshot = {
-          date: dateKey,
-          zone: s.zone,
-          days: forecastFor(layer).map(({ rise, set, prayers }) => ({
-            rise,
-            set,
-            prayers: prayers.map(({ m, j }) => ({ m, j })),
-          })),
-        };
+      if (layer.startDate) delete layer.startDate;
+      else layer.startDate = dateKey;
     });
     return;
   }
