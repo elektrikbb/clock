@@ -268,6 +268,8 @@ function compute() {
       },
     );
     return {
+      solarNoon: solar.solarNoon,
+      evenings: new Map(),
       noon: minute(solar.solarNoon),
       rise: minute(solar.sunrise),
       set: minute(solar.sunset),
@@ -355,6 +357,23 @@ function phases(day, l) {
     },
     { at: day.set, text: label(1), title: "Sunset", fill: color(1) },
   ];
+  const angle = l.eveningAngle ?? 6;
+  if (!day.evenings.has(angle)) {
+    const at = crossing(day.solarNoon, "Sun", false, angle);
+    day.evenings.set(angle, at ? minute(at) : null);
+  }
+  const at = day.evenings.get(angle);
+  if (
+    at !== null &&
+    mod(at - day.noon) < mod(day.set - day.noon) &&
+    at !== day.noon
+  )
+    events.push({
+      at,
+      title: "Evening",
+      text: "Evening",
+      fill: l.evening ?? "#ef8070",
+    });
   // A custom Fajr anchor may fall outside the night preceding sunrise.
   if (mod(dawn - day.set) < mod(day.rise - day.set) && dawn !== day.set)
     events.push({
@@ -365,8 +384,60 @@ function phases(day, l) {
     });
   return events.sort((a, b) => a.at - b.at);
 }
-function skyMarker(event, r) {
+const decorationNames = {
+  hours: "Hours",
+  sky: "Sun & moon",
+  points: "Prayer points",
+  labels: "Prayer labels",
+};
+function decorations(l) {
+  if (!l.decorations) {
+    l.decorations = {};
+    for (const [key, name] of Object.entries(decorationNames)) {
+      const enabled =
+        l.marks === name ||
+        (l.marks === "Prayers" && ["labels", "points"].includes(key));
+      l.decorations[key] = { enabled, size: 100 };
+    }
+  }
+  return l.decorations;
+}
+function decorationEditor(l, k) {
+  return (
+    "<h3>Decorations</h3><small>Enable any combination. Sizes are percentages.</small>" +
+    Object.entries(decorations(l))
+      .map(([key, d]) => {
+        const path = k + "decorations." + key + ".";
+        return (
+          '<div class="decoration"><label class="row"><input type="checkbox" data-key="' +
+          path +
+          'enabled" ' +
+          (d.enabled ? "checked" : "") +
+          ">" +
+          decorationNames[key] +
+          "</label>" +
+          (d.enabled
+            ? field(
+                "Size (%)",
+                path + "size",
+                d.size,
+                "number",
+                'min="25" max="200"',
+              )
+            : "") +
+          "</div>"
+        );
+      })
+      .join("")
+  );
+}
+function scaled(html, scale) {
+  return '<g transform="scale(' + scale + ')">' + html + "</g>";
+}
+function skyMarker(event, r, scale) {
   const glyph = {
+    Evening:
+      '<path d="M-10 5H10M-6 2A6 6 0 0 1 6 2M-3 -10L0 -7L3 -10M-5 9H5" stroke="#ea7149" stroke-width="2" fill="none"/>',
     Fajr: '<path d="M0 -10L2 -3L9 0L2 3L0 10L-2 3L-9 0L-2 -3Z" fill="#9861d9"/>',
     Sunrise:
       '<path d="M-10 4H10M-6 1A6 6 0 0 1 6 1M0 -9V-7M-7 -6L-6 -5M7 -6L6 -5M-5 8H5" stroke="#e69a10" stroke-width="2" fill="none"/>',
@@ -385,8 +456,7 @@ function skyMarker(event, r) {
       " " +
       fmt(event.at) +
       "</title>" +
-      circle(15, "white") +
-      glyph[event.title],
+      scaled(circle(15, "white") + glyph[event.title], scale),
   );
 }
 let outerRadius, fitZoom;
@@ -414,6 +484,14 @@ function draw() {
     let i = s.rings.indexOf(l),
       w = l.w,
       r = rad + w / 2;
+    const { sky, hours, points, labels } = decorations(l);
+    const skySize = sky.size / 100,
+      pointSize = points.size / 100,
+      badgeSize = labels.size / 100;
+    const skyRadius =
+      rad +
+      w -
+      (points.enabled ? Math.min(w, 16 * skySize + 7 * pointSize) : 0);
     geometry.push({ i, lo: rad, hi: rad + w });
     out += '<g data-ring="' + i + '">';
     if (l.type < 2) {
@@ -422,7 +500,18 @@ function draw() {
         const events = phases(today, l);
         events.forEach((e, k) => {
           out += arc(e.at, events[(k + 1) % events.length].at, r, w, e.fill);
-          if (l.marks === "Sun & moon") decor += skyMarker(e, rad + w);
+          if (sky.enabled) {
+            const next = events[(k + 1) % events.length];
+            const separation =
+              2 * skyRadius * Math.sin((mod(next.at - e.at) * Math.PI) / 1440);
+            const stagger =
+              (e.title === "Evening" || e.title === "Fajr") &&
+              separation < 32 * skySize;
+            const markerRadius = stagger ? skyRadius + 32 * skySize : skyRadius;
+            if (stagger)
+              decor += line(e.at, skyRadius, markerRadius, e.fill, 2);
+            decor += skyMarker(e, markerRadius, skySize);
+          }
         });
       } else if (!l.type) out += arc(today.rise, today.set, r, w, color(0));
       else {
@@ -481,56 +570,58 @@ function draw() {
     }
     out += "</g>";
     rad += w;
-    if (l.marks === "Hours")
+    if (hours.enabled)
       for (let h = 0; h < 24; h++)
-        decor += group((h + 0.5) * 60, r, txt(pad(h), 14, "#1c3455"));
-    if (l.marks === "Sun & moon" && !(l.type === 0 && l.dayMode === "Advanced"))
+        decor += group(
+          (h + 0.5) * 60,
+          r,
+          txt(pad(h), (14 * hours.size) / 100, "#1c3455"),
+        );
+    if (sky.enabled && !(l.type === 0 && l.dayMode === "Advanced"))
       [today.rise, today.set].forEach(
         (t, j) =>
           (decor += group(
             t,
-            rad,
-            circle(16, "white") +
-              '<svg x="-11" y="-11" width="22" height="22" viewBox="0 0 24 24" stroke="' +
-              (j ? "#4767d1" : "#efa40d") +
-              '" fill="' +
-              (j ? "#809df5" : "#ffd65d") +
-              '" stroke-width="2" stroke-linecap="round">' +
-              (j
-                ? '<path d="M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11Z"/>'
-                : '<circle cx="12" cy="12" r="5"/>' +
-                  range(8)
-                    .map(
-                      (k) =>
-                        '<path transform="rotate(' +
-                        k * 45 +
-                        ' 12 12)" d="M12 1v2"/>',
-                    )
-                    .join("")) +
-              "</svg>",
+            skyRadius,
+            scaled(
+              circle(16, "white") +
+                '<svg x="-11" y="-11" width="22" height="22" viewBox="0 0 24 24" stroke="' +
+                (j ? "#4767d1" : "#efa40d") +
+                '" fill="' +
+                (j ? "#809df5" : "#ffd65d") +
+                '" stroke-width="2" stroke-linecap="round">' +
+                (j
+                  ? '<path d="M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11Z"/>'
+                  : '<circle cx="12" cy="12" r="5"/>' +
+                    range(8)
+                      .map(
+                        (k) =>
+                          '<path transform="rotate(' +
+                          k * 45 +
+                          ' 12 12)" d="M12 1v2"/>',
+                      )
+                      .join("")) +
+                "</svg>",
+              skySize,
+            ),
           )),
       );
-    if (l.marks === "Prayer points")
-      for (const { m, j } of today.prayers)
-        decor += group(
-          m,
-          rad,
-          '<circle class="prayerPoint" r="6" fill="' +
-            color(j + 2) +
-            '" stroke="white" stroke-width="2"/>',
-        );
-    if (l.marks === "Prayers")
+    if (labels.enabled)
       today.prayers.forEach(({ m, j }, k) => {
         let c = color(j + 2),
-          [x, y] = point(m, outerRadius + 67);
-        x = Math.max(-outerRadius - 60, Math.min(outerRadius + 60, x));
+          [x, y] = point(m, outerRadius + 50 + 17 * badgeSize);
+        x = Math.max(-outerRadius - 54, Math.min(outerRadius + 54, x));
         y = Math.max(-outerRadius - 55, Math.min(outerRadius + 55, y));
-        let shift = y < 0 ? 32 : -32;
+        let shift = (y < 0 ? 32 : -32) * badgeSize;
         while (
-          badges.some(([a, b]) => Math.abs(a - x) < 106 && Math.abs(b - y) < 31)
+          badges.some(
+            ([a, b, size]) =>
+              Math.abs(a - x) < 53 * (size + badgeSize) &&
+              Math.abs(b - y) < 16 * (size + badgeSize),
+          )
         )
           y += shift;
-        badges.push([x, y]);
+        badges.push([x, y, badgeSize]);
         decor +=
           '<path d="M' +
           point(m, rad) +
@@ -541,15 +632,12 @@ function draw() {
           '" stroke="' +
           c +
           '" stroke-width="1.6"/>' +
-          group(
-            m,
-            rad,
-            '<circle r="6" fill="' + c + '" stroke="white" stroke-width="2"/>',
-          ) +
           '<g transform="translate(' +
           x +
           "," +
           y +
+          ") scale(" +
+          badgeSize +
           ')"><rect x="-52" y="-15" width="104" height="30" rx="15" fill="white" stroke="' +
           c +
           '" stroke-opacity=".5"/><circle cx="-40" r="4" fill="' +
@@ -561,6 +649,17 @@ function draw() {
           ) +
           "</g>";
       });
+    if (points.enabled)
+      for (const { m, j } of today.prayers)
+        decor += group(
+          m,
+          rad,
+          '<circle class="prayerPoint" r="' +
+            6 * pointSize +
+            '" fill="' +
+            color(j + 2) +
+            '" stroke="white" stroke-width="2"/>',
+        );
     rad += gap;
   }
   if (s.scale !== "Off") {
@@ -600,6 +699,12 @@ function draw() {
       );
     out += "</g>";
   }
+  for (const [x, y, size] of badges)
+    fitZoom = Math.min(
+      fitZoom,
+      400 / (Math.abs(x) + 53 * size),
+      372 / (Math.abs(y) + 16 * size),
+    );
   face.innerHTML =
     out +
     '<g pointer-events="none">' +
@@ -955,9 +1060,9 @@ function render() {
                 ? s.days + " days · " + (l.type === 1 ? "Overlap" : "5 prayers")
                 : l.n +
                   " segments" +
-                  (l.marks === "Prayers"
+                  (decorations(l).labels.enabled
                     ? " · Prayers"
-                    : l.marks === "Prayer points"
+                    : decorations(l).points.enabled
                       ? " · Prayer points"
                       : "")) +
             "</small></div>" +
@@ -1008,9 +1113,18 @@ function render() {
           "<p>" +
           events.map((e) => e.title + " " + fmt(e.at)).join(" · ") +
           "</p>" +
-          (events.length < 4
+          (!events.some((e) => e.title === "Fajr")
             ? "<small>Dawn requires Fajr between sunset and sunrise.</small>"
             : "") +
+          field(
+            "Evening starts at solar altitude (°)",
+            k + "eveningAngle",
+            l.eveningAngle ?? 6,
+            "number",
+            'min="0" max="20" step="0.1"',
+          ) +
+          "<small>As the sun descends, a higher angle starts evening earlier.</small>" +
+          field("Evening", k + "evening", l.evening ?? "#ef8070", "color") +
           row(
             field("Dawn", k + "dawn", l.dawn ?? "#bb9adc", "color"),
             field(
@@ -1099,13 +1213,7 @@ function render() {
         ),
         field("Stroke", k + "stroke", l.stroke, "color"),
       ) +
-      select("Decorations", k + "marks", l.marks, [
-        "None",
-        "Hours",
-        "Sun & moon",
-        "Prayers",
-        "Prayer points",
-      ]) +
+      decorationEditor(l, k) +
       btn("settings", "settings-2", "Forecast & prayer settings", "box") +
       "<hr>" +
       btn("remove", "trash-2", "Remove layer");
@@ -1207,6 +1315,11 @@ document.onchange = (e) => {
   let el = e.target,
     path = el.dataset.key;
   if (!path) return;
+  if (el.type === "checkbox") {
+    const d = decorations(s.rings[edit])[path.split(".")[3]];
+    change(() => (d.enabled = el.checked));
+    return;
+  }
   if (path === "brush") {
     brush = el.selectedIndex;
     render();
