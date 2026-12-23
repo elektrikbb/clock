@@ -110,31 +110,14 @@ function ring(name, type, w, n = 24, marks = "None") {
     marks,
     stroke: "#ffffff",
     size: 1,
-    paint: range(n).map(
-      (i) =>
-        [
-          7, 7, 7, 7, 7, 7, 8, 8, 9, 9, 9, 9, 10, 10, 9, 9, 11, 11, 12, 12, 12,
-          13, 7, 7,
-        ][Math.floor((i * 24) / n)],
-    ),
+    paint: Array(n).fill(unplanned),
   };
 }
-const builtIns = [
-    "Daylight",
-    "Night",
-    ...names,
-    "Sleep",
-    "Morning",
-    "Focus",
-    "Break",
-    "Exercise",
-    "Personal",
-    "Reading",
-    "Unplanned",
-  ],
+const builtIns = ["Daylight", "Night", ...names, "Unplanned"],
   unplanned = builtIns.indexOf("Unplanned"),
   firstCustom = builtIns.length;
 let s = JSON.parse(localStorage.orbit1 || "null") || {
+  paletteVersion: 2,
   title: "My schedule",
   zone: "Africa/Casablanca",
   city: "58",
@@ -155,13 +138,6 @@ let s = JSON.parse(localStorage.orbit1 || "null") || {
       "#19b99a",
       "#f27555",
       "#5365cc",
-      "#aebcf6",
-      "#ffce80",
-      "#81d8c5",
-      "#ffe496",
-      "#f59e89",
-      "#c8acf4",
-      "#98c9ff",
       "#e9eef6",
     ][i],
   })),
@@ -173,6 +149,56 @@ let s = JSON.parse(localStorage.orbit1 || "null") || {
     ring("Quarter hours", 3, 24, 96, "Prayers"),
   ],
 };
+// Retire the old sample schedule without losing custom colors or painted edits.
+if (!s.paletteVersion) {
+  const sampleNames = [
+      "Sleep",
+      "Morning",
+      "Focus",
+      "Break",
+      "Exercise",
+      "Personal",
+      "Reading",
+    ],
+    sampleColors = [
+      "#aebcf6",
+      "#ffce80",
+      "#81d8c5",
+      "#ffe496",
+      "#f59e89",
+      "#c8acf4",
+      "#98c9ff",
+    ];
+  const previous = s.palette;
+  const samples = [
+    7, 7, 7, 7, 7, 7, 8, 8, 9, 9, 9, 9, 10, 10, 9, 9, 11, 11, 12, 12, 12, 13, 7,
+    7,
+  ];
+  s.palette = [...previous.slice(0, 7), previous[14], ...previous.slice(15)];
+  const keep = new Map();
+  sampleNames.forEach((name, j) => {
+    const index = j + 7,
+      item = previous[index];
+    if (
+      item.name !== name ||
+      item.color !== sampleColors[j] ||
+      s.rings.some(
+        (l) =>
+          l.type === 3 &&
+          l.paint.some(
+            (v, k) => v === index && samples[Math.floor((k * 24) / l.n)] !== v,
+          ),
+      )
+    ) {
+      keep.set(index, s.palette.push(item) - 1);
+    }
+  });
+  for (const l of s.rings)
+    l.paint = l.paint.map((v) =>
+      v < 7 ? v : v >= 14 ? v - 7 : (keep.get(v) ?? unplanned),
+    );
+  s.paletteVersion = 2;
+}
 // Preserve renamed colors used by older schedules as editable copies.
 builtIns.forEach((name, i) => {
   const old = s.palette[i];
@@ -520,7 +546,7 @@ function draw() {
     const skyRadius =
       rad +
       w -
-      (points.enabled ? Math.min(w, 16 * skySize + 7 * pointSize) : 0);
+      (points.enabled ? Math.min(l.w, 16 * skySize + 7 * pointSize) : 0);
     geometry.push({ i, lo: rad, hi: rad + w });
     out += '<g data-ring="' + i + '">';
     if (l.type < 2) {
@@ -603,7 +629,7 @@ function draw() {
       for (let h = 0; h < 24; h++)
         decor += group(
           (h + 0.5) * 60,
-          r,
+          rad - l.w / 2,
           txt(pad(h), (14 * hours.size) / 100, "#1c3455"),
         );
     if (sky.enabled && !(l.type === 0 && l.dayMode === "Advanced"))

@@ -30,12 +30,12 @@ try {
   );
   await click("legend");
   assert.equal(await p.locator('input[data-key$=".name"]').count(), 0);
-  assert.equal(await p.locator("input[type=color]").count(), 15);
+  assert.equal(await p.locator("input[type=color]").count(), 8);
   await click("layers");
   await click("edit3");
   await p.locator("aside [data-do=legend]").last().click();
   await click("newcolor");
-  const name = p.locator('[data-key="palette.15.name"]');
+  const name = p.locator('[data-key="palette.8.name"]');
   await name.fill("My task");
   await name.blur();
   await click("edit3");
@@ -46,29 +46,71 @@ try {
   const state = () => p.evaluate(() => JSON.parse(localStorage.orbit1));
   await click("fill");
   await p.locator("[data-do=paint0]").click({ button: "right" });
-  assert.equal((await state()).rings[3].paint[0], 14);
+  assert.equal((await state()).rings[3].paint[0], 7);
   const pt = await p.locator("#face").evaluate((svg) => {
     let { x, y } = new DOMPoint(244, 0).matrixTransform(svg.getScreenCTM());
     return { x, y };
   });
   await p.mouse.click(pt.x, pt.y, { button: "right" });
-  assert.equal(
-    (await state()).rings[3].paint.filter((v) => v === 14).length,
-    2,
-  );
+  assert.equal((await state()).rings[3].paint.filter((v) => v === 7).length, 2);
   await click("legend");
-  await click("deleteColor15");
-  assert.ok((await state()).rings[3].paint.every((v) => v === 14));
+  await click("deleteColor8");
+  assert.ok((await state()).rings[3].paint.every((v) => v === 7));
   await click("undo");
-  assert.equal((await state()).palette[15].name, "My task");
+  assert.equal((await state()).palette[8].name, "My task");
   await p.evaluate(() => {
     let s = JSON.parse(localStorage.orbit1);
-    s.palette[7].name = "Rest";
+    delete s.paletteVersion;
+    s.palette.splice(
+      7,
+      0,
+      ...[
+        "Rest",
+        "Morning",
+        "Focus",
+        "Break",
+        "Exercise",
+        "Personal",
+        "Reading",
+      ].map((name, i) => ({
+        name,
+        color: [
+          "#aebcf6",
+          "#ffce80",
+          "#81d8c5",
+          "#ffe496",
+          "#f59e89",
+          "#c8acf4",
+          "#98c9ff",
+        ][i],
+      })),
+    );
+    for (const l of s.rings) l.paint = l.paint.map((v) => v + 7);
+    s.rings[3].paint[0] = 7;
+    s.rings[3].paint[6] = 8;
     localStorage.orbit1 = JSON.stringify(s);
   });
   await p.reload();
   await click("legend");
-  assert.equal(await p.inputValue('[data-key="palette.16.name"]'), "Rest");
+  assert.equal(await p.inputValue('[data-key="palette.9.name"]'), "Rest");
+  await click("layers");
+  await click("edit0");
+  await p.check('[data-key="rings.0.decorations.hours.enabled"]');
+  await click("back");
+  const hours = () =>
+    p
+      .locator('#face text[fill="#1c3455"]')
+      .evaluateAll((items) =>
+        items.map((t) => t.parentNode.getAttribute("transform")),
+      );
+  const anchored = await hours();
+  assert.equal(anchored.length, 24);
+  await p.selectOption("[data-key=center]", "Default clock");
+  assert.deepEqual(await hours(), anchored);
+  assert.deepEqual(
+    (await state()).rings[3].paint.slice(0, 7),
+    [9, 8, 8, 8, 8, 8, 7],
+  );
 } finally {
   await b.close();
 }
