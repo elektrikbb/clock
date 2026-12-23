@@ -13,6 +13,8 @@ import {
   GripVertical,
   Eye,
   EyeOff,
+  Lock,
+  LockOpen,
   Plus,
   Minus,
   Maximize,
@@ -46,6 +48,8 @@ const $ = (s) => document.querySelector(s),
         GripVertical,
         Eye,
         EyeOff,
+        Lock,
+        LockOpen,
         Plus,
         Minus,
         Maximize,
@@ -460,6 +464,20 @@ function skyMarker(event, r, scale) {
   );
 }
 let outerRadius, fitZoom;
+function forecastFor(layer) {
+  return layer.snapshot?.days ?? days.slice(1, 1 + s.days);
+}
+function lockButton(l, i, full = false) {
+  if (l.type !== 1 && l.type !== 2) return "";
+  const title = l.snapshot ? "Unlock forecast" : "Lock forecast";
+  return btn(
+    "freeze" + i,
+    l.snapshot ? "lock" : "lock-open",
+    full ? title : "",
+    full ? "box" : "",
+    title,
+  );
+}
 function draw() {
   compute();
   let list = s.rings.filter((r) => !r.hide),
@@ -475,12 +493,12 @@ function draw() {
       '<defs><filter id="shadow" x="-40%" y="-40%" width="180%" height="180%"><feDropShadow dx="0" dy="4" stdDeviation="11" flood-color="#263e76" flood-opacity=".11"/></filter></defs><circle r="' +
       (outerRadius + (s.scale === "Off" ? 3 : 41)) +
       '" fill="white" filter="url(#shadow)"/>',
-    decor = "",
-    today = days[1],
-    forecast = days.slice(1, 1 + s.days);
+    decor = "";
   geometry = [];
   let badges = [];
   for (let l of list) {
+    const forecast = forecastFor(l),
+      today = forecast[0];
     let i = s.rings.indexOf(l),
       w = l.w,
       r = rad + w / 2;
@@ -767,7 +785,7 @@ function tick() {
     .filter((l) => !l.hide)
     .map((l) => {
       let hits = [],
-        forecast = days.slice(1, 1 + s.days);
+        forecast = forecastFor(l);
       if (l.type === 3) hits.push(l.paint[Math.floor((now * l.n) / 1440)]);
       else if (l.type < 2)
         hits = [
@@ -779,7 +797,7 @@ function tick() {
         ];
       else
         names.forEach((_, j) => {
-          let ref = days[1].prayers[j].m,
+          let ref = forecast[0].prayers[j].m,
             a = forecast.map((d) => mod(d.prayers[j].m - ref + 720) - 720),
             delta = mod(now - ref + 720) - 720;
           if (Math.min(...a) - 2 <= delta && Math.max(...a) + 2 >= delta)
@@ -1057,7 +1075,11 @@ function render() {
                 ? "Today · Advanced"
                 : "Today · Sun & moon"
               : l.type < 3
-                ? s.days + " days · " + (l.type === 1 ? "Overlap" : "5 prayers")
+                ? l.snapshot
+                  ? l.snapshot.days.length + " days · Locked"
+                  : s.days +
+                    " days · " +
+                    (l.type === 1 ? "Overlap" : "5 prayers")
                 : l.n +
                   " segments" +
                   (decorations(l).labels.enabled
@@ -1066,6 +1088,7 @@ function render() {
                       ? " · Prayer points"
                       : "")) +
             "</small></div>" +
+            lockButton(l, i) +
             btn(
               "hide" + i,
               l.hide ? "eye-off" : "eye",
@@ -1099,7 +1122,25 @@ function render() {
           btn("out", "arrow-down", "", "", "Move outward"),
       ) +
       field("Layer name", k + "name", l.name) +
-      select("Fill", k + "type", types[l.type], types);
+      (l.snapshot
+        ? "<small>" +
+          types[l.type] +
+          " · " +
+          l.snapshot.days.length +
+          " days from " +
+          esc(l.snapshot.date) +
+          " · " +
+          esc(l.snapshot.zone) +
+          "</small>"
+        : select("Fill", k + "type", types[l.type], types));
+    if (l.type === 1 || l.type === 2)
+      html +=
+        lockButton(l, edit, true) +
+        "<p>" +
+        (l.snapshot
+          ? "Prediction and markers are frozen. Unlock to use current settings."
+          : "Keep this forecast and its markers unchanged as dates and settings change.") +
+        "</p>";
     if (l.type === 0) {
       html += select(
         "Day & night mode",
@@ -1477,6 +1518,24 @@ document.onclick = (e) => {
         orderedLayers().forEach((ring, index) => (ring.priority = index));
         [layer.priority, other.priority] = [other.priority, layer.priority];
       }
+    });
+    return;
+  }
+  if (a.startsWith("freeze")) {
+    const layer = s.rings[i];
+    compute();
+    change(() => {
+      if (layer.snapshot) delete layer.snapshot;
+      else
+        layer.snapshot = {
+          date: dateKey,
+          zone: s.zone,
+          days: forecastFor(layer).map(({ rise, set, prayers }) => ({
+            rise,
+            set,
+            prayers: prayers.map(({ m, j }) => ({ m, j })),
+          })),
+        };
     });
     return;
   }
