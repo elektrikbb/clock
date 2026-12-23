@@ -267,7 +267,12 @@ function compute() {
         return { at, m: minute(at), j, missing };
       },
     );
-    return { rise: minute(solar.sunrise), set: minute(solar.sunset), prayers };
+    return {
+      noon: minute(solar.solarNoon),
+      rise: minute(solar.sunrise),
+      set: minute(solar.sunset),
+      prayers,
+    };
   });
 }
 const point = (t, r) => [
@@ -337,6 +342,53 @@ function orderedLayers() {
 function mixColor(layer) {
   return layer.mixColor ?? "#a9aaab";
 }
+const intervals = ["Off", "60 min", "30 min", "15 min", "10 min", "5 min"];
+function phases(day, l) {
+  const dawn = day.prayers[0].m;
+  const events = [
+    { at: day.rise, text: "Morning", title: "Sunrise", fill: color(0) },
+    {
+      at: day.noon,
+      text: "Afternoon",
+      title: "Solar noon",
+      fill: l.afternoon ?? "#ffa653",
+    },
+    { at: day.set, text: label(1), title: "Sunset", fill: color(1) },
+  ];
+  // A custom Fajr anchor may fall outside the night preceding sunrise.
+  if (mod(dawn - day.set) < mod(day.rise - day.set) && dawn !== day.set)
+    events.push({
+      at: dawn,
+      text: "Dawn",
+      title: "Fajr",
+      fill: l.dawn ?? "#bb9adc",
+    });
+  return events.sort((a, b) => a.at - b.at);
+}
+function skyMarker(event, r) {
+  const glyph = {
+    Fajr: '<path d="M0 -10L2 -3L9 0L2 3L0 10L-2 3L-9 0L-2 -3Z" fill="#9861d9"/>',
+    Sunrise:
+      '<path d="M-10 4H10M-6 1A6 6 0 0 1 6 1M0 -9V-7M-7 -6L-6 -5M7 -6L6 -5M-5 8H5" stroke="#e69a10" stroke-width="2" fill="none"/>',
+    "Solar noon":
+      circle(5, "#ffb529") +
+      range(8)
+        .map((i) => line(i * 180, 7, 11, "#ec950b", 2))
+        .join(""),
+    Sunset: '<path d="M8 4A9 9 0 0 1 -4 -8A9 9 0 1 0 8 4" fill="#5379dc"/>',
+  };
+  return group(
+    event.at,
+    r,
+    "<title>" +
+      event.title +
+      " " +
+      fmt(event.at) +
+      "</title>" +
+      circle(15, "white") +
+      glyph[event.title],
+  );
+}
 function draw() {
   compute();
   let list = s.rings.filter((r) => !r.hide),
@@ -359,7 +411,13 @@ function draw() {
     out += '<g data-ring="' + i + '">';
     if (l.type < 2) {
       out += arc(0, 1440, r, w, color(1));
-      if (!l.type) out += arc(today.rise, today.set, r, w, color(0));
+      if (!l.type && l.dayMode === "Advanced") {
+        const events = phases(today, l);
+        events.forEach((e, k) => {
+          out += arc(e.at, events[(k + 1) % events.length].at, r, w, e.fill);
+          if (l.marks === "Sun & moon") decor += skyMarker(e, rad + w);
+        });
+      } else if (!l.type) out += arc(today.rise, today.set, r, w, color(0));
       else {
         // Only sunrise and sunset can change the number of daylight days.
         const boundaries = [
@@ -419,7 +477,7 @@ function draw() {
     if (l.marks === "Hours")
       for (let h = 0; h < 24; h++)
         decor += group((h + 0.5) * 60, r, txt(pad(h), 14, "#1c3455"));
-    if (l.marks === "Sun & moon")
+    if (l.marks === "Sun & moon" && !(l.type === 0 && l.dayMode === "Advanced"))
       [today.rise, today.set].forEach(
         (t, j) =>
           (decor += group(
@@ -445,6 +503,15 @@ function draw() {
               "</svg>",
           )),
       );
+    if (l.marks === "Prayer points")
+      for (const { m, j } of today.prayers)
+        decor += group(
+          m,
+          rad,
+          '<circle class="prayerPoint" r="6" fill="' +
+            color(j + 2) +
+            '" stroke="white" stroke-width="2"/>',
+        );
     if (l.marks === "Prayers")
       today.prayers.forEach(({ m, j }, k) => {
         let c = color(j + 2),
@@ -489,20 +556,38 @@ function draw() {
       });
     rad += gap;
   }
-  for (let k = 0; k < 96; k++)
-    out += line(
-      k * 15,
-      289,
-      k % 4 ? 294 : 299,
-      k % 4 ? "#b8c2d4" : "#526078",
-      k % 4 ? 1 : 1.7,
-    );
-  for (let k = 0; k < 24; k++)
-    out += group(
-      k * 60,
-      312,
-      txt(pad(k), k % 6 ? 12 : 15, k % 6 ? "#71809a" : "#121f39"),
-    );
+  if (s.scale === "Off") out = out.replace('r="325"', 'r="287"');
+  else {
+    out += '<g id="scale">';
+    const step = parseInt(s.scale ?? "15 min");
+    for (let t = 0; t < 1440; t += step) {
+      const major = t % 60 === 0,
+        quarter = t % 15 === 0;
+      out += line(
+        t,
+        289,
+        major ? 299 : quarter ? 295 : 292,
+        major ? "#526078" : "#94a1b7",
+        major ? 1.7 : 1,
+      );
+    }
+    for (let k = 0; k < 24; k++)
+      out += group(
+        k * 60,
+        312,
+        txt(pad(k), k % 6 ? 12 : 15, k % 6 ? "#71809a" : "#121f39"),
+      );
+    out += "</g>";
+  }
+  if (s.grid && s.grid !== "Off" && list.length) {
+    out +=
+      '<g id="grid" pointer-events="none" opacity="' +
+      (s.gridOpacity ?? 22) / 100 +
+      '">';
+    for (let t = 0; t < 1440; t += parseInt(s.grid))
+      out += line(t, inner, 284, s.gridColor ?? "#182640", t % 60 ? 0.8 : 1.7);
+    out += "</g>";
+  }
   face.innerHTML =
     out +
     '<g pointer-events="none">' +
@@ -525,10 +610,11 @@ function tick() {
       .filter((p) => p.at > d)
       .sort((a, b) => a.at - b.at)[0];
   const start = s.center === "None" ? 0 : 116;
+  const tip = s.scale === "Off" ? 284 : 300;
   $("#needle").innerHTML =
-    line(t, start, 300, "white", 5) +
-    line(t, start, 300, "#192539", 2.6) +
-    [start, 300]
+    line(t, start, tip, "white", 5) +
+    line(t, start, tip, "#192539", 2.6) +
+    [start, tip]
       .map((r) =>
         group(
           t,
@@ -585,9 +671,15 @@ function tick() {
       if (!hits.length) return null;
       const size = l.textSize ?? 13;
       const items =
-        l.type === 1 && l.transition === "Hard mix" && hits.length === 2
-          ? [{ fill: mixColor(l), text: "Day / night" }]
-          : hits.map((p) => ({ fill: color(p), text: label(p) }));
+        l.type === 0 && l.dayMode === "Advanced"
+          ? [
+              phases(days[1], l).sort(
+                (a, b) => mod(now - a.at) - mod(now - b.at),
+              )[0],
+            ]
+          : l.type === 1 && l.transition === "Hard mix" && hits.length === 2
+            ? [{ fill: mixColor(l), text: "Day / night" }]
+            : hits.map((p) => ({ fill: color(p), text: label(p) }));
       if (!l.muted)
         for (const item of items) rows.push({ ...item, name: l.name, size });
       return { l, items, size };
@@ -814,6 +906,7 @@ function render() {
         "Active now",
         "None",
       ]) +
+      btn("dial", "sliders-horizontal", "Outer scale & overlay", "box") +
       s.rings
         .map((l, i) => {
           let colors = (
@@ -842,12 +935,18 @@ function render() {
             esc(l.name) +
             "</b><small>" +
             (!l.type
-              ? "Today · Sun & moon"
+              ? l.dayMode === "Advanced"
+                ? "Today · Advanced"
+                : "Today · Sun & moon"
               : l.type < 3
                 ? s.days + " days · " + (l.type === 1 ? "Overlap" : "5 prayers")
                 : l.n +
                   " segments" +
-                  (l.marks === "Prayers" ? " · Prayers" : "")) +
+                  (l.marks === "Prayers"
+                    ? " · Prayers"
+                    : l.marks === "Prayer points"
+                      ? " · Prayer points"
+                      : "")) +
             "</small></div>" +
             btn(
               "hide" + i,
@@ -883,6 +982,33 @@ function render() {
       ) +
       field("Layer name", k + "name", l.name) +
       select("Fill", k + "type", types[l.type], types);
+    if (l.type === 0) {
+      html += select(
+        "Day & night mode",
+        k + "dayMode",
+        l.dayMode ?? "Standard",
+        ["Standard", "Advanced"],
+      );
+      if (l.dayMode === "Advanced") {
+        const events = phases(days[1], l);
+        html +=
+          "<p>" +
+          events.map((e) => e.title + " " + fmt(e.at)).join(" · ") +
+          "</p>" +
+          (events.length < 4
+            ? "<small>Dawn requires Fajr between sunset and sunrise.</small>"
+            : "") +
+          row(
+            field("Dawn", k + "dawn", l.dawn ?? "#bb9adc", "color"),
+            field(
+              "Afternoon",
+              k + "afternoon",
+              l.afternoon ?? "#ffa653",
+              "color",
+            ),
+          );
+      }
+    }
     if (l.type === 1) {
       html += select(
         "Day / night overlap",
@@ -952,6 +1078,7 @@ function render() {
         "Hours",
         "Sun & moon",
         "Prayers",
+        "Prayer points",
       ]) +
       btn("settings", "settings-2", "Forecast & prayer settings", "box") +
       "<hr>" +
@@ -1158,7 +1285,22 @@ document.onclick = (e) => {
     });
     return;
   }
-  if (a === "close") dialog.close();
+  if (a === "dial")
+    modal(
+      "Outer scale & overlay",
+      select("Outer scale", "scale", s.scale ?? "15 min", intervals) +
+        select("Overlay spacing", "grid", s.grid ?? "Off", intervals) +
+        "<small>Radial lines cross the rings even when the outer scale is off.</small>" +
+        field(
+          "Overlay opacity (%)",
+          "gridOpacity",
+          s.gridOpacity ?? 22,
+          "range",
+          'min="1" max="100"',
+        ) +
+        field("Overlay color", "gridColor", s.gridColor ?? "#182640", "color"),
+    );
+  else if (a === "close") dialog.close();
   else if (a === "rename")
     modal("Rename clock", field("Clock name", "title", s.title));
   else if (a === "location")
