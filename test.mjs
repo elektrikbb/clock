@@ -13,6 +13,9 @@ let click = (a) =>
     .locator('[data-do="' + a + '"]')
     .first()
     .click();
+await click("legend");
+await click("newcolor");
+await click("layers");
 await click("add");
 await click("paint0");
 await click("in");

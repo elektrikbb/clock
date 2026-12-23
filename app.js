@@ -119,18 +119,7 @@ function ring(name, type, w, n = 24, marks = "None") {
     ),
   };
 }
-let s = JSON.parse(localStorage.orbit1 || "null") || {
-  title: "My schedule",
-  zone: "Africa/Casablanca",
-  city: "58",
-  days: 90,
-  rules: names.map(() => ({
-    base: "Prayer",
-    value: 0,
-    offset: 0,
-    time: "12:00",
-  })),
-  palette: [
+const builtIns = [
     "Daylight",
     "Night",
     ...names,
@@ -142,7 +131,21 @@ let s = JSON.parse(localStorage.orbit1 || "null") || {
     "Personal",
     "Reading",
     "Unplanned",
-  ].map((name, i) => ({
+  ],
+  unplanned = builtIns.indexOf("Unplanned"),
+  firstCustom = builtIns.length;
+let s = JSON.parse(localStorage.orbit1 || "null") || {
+  title: "My schedule",
+  zone: "Africa/Casablanca",
+  city: "58",
+  days: 90,
+  rules: names.map(() => ({
+    base: "Prayer",
+    value: 0,
+    offset: 0,
+    time: "12:00",
+  })),
+  palette: builtIns.map((name, i) => ({
     name,
     color: [
       "#ffda76",
@@ -170,9 +173,17 @@ let s = JSON.parse(localStorage.orbit1 || "null") || {
     ring("Quarter hours", 3, 24, 96, "Prayers"),
   ],
 };
+// Preserve renamed colors used by older schedules as editable copies.
+builtIns.forEach((name, i) => {
+  const old = s.palette[i];
+  if (old.name === name) return;
+  const copy = s.palette.push({ ...old }) - 1;
+  old.name = name;
+  for (const l of s.rings) l.paint = l.paint.map((p) => (p === i ? copy : p));
+});
 let edit = -1,
   tab = 0,
-  brush = 9,
+  brush = firstCustom,
   z = 1,
   history = [],
   future = [],
@@ -485,7 +496,7 @@ function draw() {
     rad = inner,
     gap = 5;
   outerRadius =
-    inner +
+    132 +
     list.reduce((sum, l) => sum + l.w, 0) +
     gap * Math.max(0, list.length - 1);
   fitZoom = Math.min(1, 372 / (outerRadius + 79));
@@ -500,7 +511,7 @@ function draw() {
     const forecast = forecastFor(l),
       today = forecast[0];
     let i = s.rings.indexOf(l),
-      w = l.w,
+      w = l.w + (l === list[0] ? 132 - inner : 0),
       r = rad + w / 2;
     const { sky, hours, points, labels } = decorations(l);
     const skySize = sky.size / 100,
@@ -1014,23 +1025,47 @@ function render() {
     btn("legend", "palette", "Legend", tab ? "on" : "") +
     "</div>";
   if (tab) {
-    html +=
-      row("<h3>Color legend</h3>", btn("newcolor", "plus", "Color", "box")) +
-      "<p>Name a color to identify it on the clock. Changes apply across all layers.</p>" +
-      s.palette
-        .map(
-          ({ name, color }, i) =>
-            '<div class="row" style="margin:8px 0"><input type="color" data-key="palette.' +
-            i +
-            '.color" value="' +
-            color +
-            '"><input data-key="palette.' +
+    function swatch(i) {
+      const picker =
+        '<input type="color" aria-label="Change ' +
+        label(i) +
+        ' color" data-key="palette.' +
+        i +
+        '.color" value="' +
+        color(i) +
+        '">';
+      return (
+        '<div class="row" style="margin:8px 0">' +
+        picker +
+        (i < firstCustom
+          ? "<span>" + label(i) + "</span>"
+          : '<input aria-label="Custom color name" data-key="palette.' +
             i +
             '.name" value="' +
-            esc(name) +
-            '"></div>',
-        )
-        .join("");
+            label(i) +
+            '">' +
+            btn(
+              "deleteColor" + i,
+              "trash-2",
+              "",
+              "",
+              "Delete " + s.palette[i].name,
+            )) +
+        "</div>"
+      );
+    }
+    html +=
+      (edit >= 0 ? btn("edit" + edit, "arrow-left", "Back to layer") : "") +
+      row("<h3>Custom</h3>", btn("newcolor", "plus", "Add color", "box")) +
+      (s.palette.length === firstCustom
+        ? "<p>Add a color to paint your schedule.</p>"
+        : "<p>Deleting a color resets its segments to Unplanned.</p>" +
+          s.palette
+            .slice(firstCustom)
+            .map((_, i) => swatch(firstCustom + i))
+            .join("")) +
+      "<hr><h3>Built-in</h3><p>Choose a swatch to change its color across all layers.</p>" +
+      builtIns.map((_, i) => swatch(i)).join("");
   } else if (edit < 0) {
     html +=
       row(
@@ -1192,17 +1227,29 @@ function render() {
     if (l.type === 3) {
       html +=
         field("Segments", k + "n", l.n, "number", 'min="1" max="288"') +
-        select(
-          "Paint color",
-          "brush",
-          s.palette[brush].name,
-          s.palette.map((p) => p.name),
-        ) +
-        '<div class="row" style="margin-bottom:12px">' +
-        dot(color(brush)) +
-        btn("fill", "", "Fill all", "box") +
-        btn("legend", "palette", "Edit colors") +
-        '</div><small>Tap a segment below or on the dial to paint it. Segment 1 starts at midnight.</small><div class="paint">' +
+        (s.palette.length > firstCustom
+          ? '<label>Custom paint color<select data-key="brush">' +
+            s.palette
+              .slice(firstCustom)
+              .map(
+                (p, j) =>
+                  '<option value="' +
+                  (firstCustom + j) +
+                  '" ' +
+                  (firstCustom + j === brush ? "selected" : "") +
+                  ">" +
+                  esc(p.name) +
+                  "</option>",
+              )
+              .join("") +
+            '</select></label><div class="row">' +
+            dot(color(brush)) +
+            btn("fill", "", "Fill all", "box") +
+            btn("legend", "palette", "Edit colors") +
+            "</div>"
+          : btn("legend", "plus", "Add custom color", "box")) +
+        btn("clearAll", "", "Clear all to Unplanned") +
+        '<small>Click to paint. Right-click here or on the dial to reset a segment to Unplanned.</small><div class="paint">' +
         l.paint
           .map((p, j) =>
             btn(
@@ -1362,7 +1409,7 @@ document.onchange = (e) => {
     return;
   }
   if (path === "brush") {
-    brush = el.selectedIndex;
+    brush = Number(el.value);
     render();
     return;
   }
@@ -1473,7 +1520,15 @@ viewport.addEventListener("lostpointercapture", (e) => {
     viewport.style.cursor = "";
   }
 });
-face.onclick = (e) => {
+panel.oncontextmenu = (e) => {
+  const button = e.target.closest(".paint [data-do]");
+  if (!button) return;
+  e.preventDefault();
+  change(
+    () => (s.rings[edit].paint[Number(button.dataset.do.slice(5))] = unplanned),
+  );
+};
+face.oncontextmenu = face.onclick = (e) => {
   let pt = new DOMPoint(e.clientX, e.clientY).matrixTransform(
       face.getScreenCTM().inverse(),
     ),
@@ -1481,16 +1536,21 @@ face.onclick = (e) => {
     g = geometry.find((g) => r >= g.lo && r <= g.hi);
   if (!g) return;
   let l = s.rings[g.i];
-  if (edit === g.i && !tab && l.type === 3)
-    change(
-      () =>
-        (l.paint[
-          Math.floor(
-            (mod((Math.atan2(pt.x, -pt.y) * 720) / Math.PI) * l.n) / 1440,
-          )
-        ] = brush),
+  const clear = e.type === "contextmenu";
+  if (clear && l.type !== 3) return;
+  if (clear) e.preventDefault();
+  if (clear || (edit === g.i && !tab && l.type === 3)) {
+    if (!clear && !s.palette[brush]) {
+      tab = 1;
+      render();
+      panel.scrollTop = 0;
+      return;
+    }
+    const segment = Math.floor(
+      (mod((Math.atan2(pt.x, -pt.y) * 720) / Math.PI) * l.n) / 1440,
     );
-  else {
+    change(() => (l.paint[segment] = clear ? unplanned : brush));
+  } else {
     tab = 0;
     edit = g.i;
     render();
@@ -1612,7 +1672,7 @@ document.onclick = (e) => {
     to.push(JSON.stringify(s));
     s = JSON.parse(from.pop());
     edit = -1;
-    brush = 9;
+    brush = firstCustom;
     save();
   } else if (["plus", "minus", "fit"].includes(a)) {
     if (a === "fit") {
@@ -1622,22 +1682,42 @@ document.onclick = (e) => {
     } else zoomAt(z + (a === "plus" ? 0.1 : -0.1));
   } else if (a.startsWith("hide"))
     change(() => (s.rings[i].hide = !s.rings[i].hide));
-  else if (a.startsWith("paint")) change(() => (l.paint[i] = brush));
-  else if (a === "fill") change(() => l.paint.fill(brush));
+  else if (a === "clearAll") change(() => l.paint.fill(unplanned));
+  else if (a.startsWith("paint")) {
+    if (!s.palette[brush]) {
+      tab = 1;
+      render();
+      panel.scrollTop = 0;
+      return;
+    }
+    change(() => (l.paint[i] = brush));
+  } else if (a.startsWith("deleteColor") && i >= firstCustom) {
+    change(() => {
+      s.palette.splice(i, 1);
+      for (const ring of s.rings)
+        ring.paint = ring.paint.map((p) =>
+          p === i ? unplanned : p > i ? p - 1 : p,
+        );
+      brush = brush === i ? firstCustom : brush > i ? brush - 1 : brush;
+    });
+  } else if (a === "fill") change(() => l.paint.fill(brush));
   else if (a === "in" || a === "out") move(edit, edit + (a === "in" ? -1 : 1));
   else if (a === "newcolor") {
+    brush = s.palette.length;
     change(() =>
       s.palette.push({
         color: "#95c9fe",
-        name: "Color " + (s.palette.length + 1),
+        name: "Color " + (s.palette.length - firstCustom + 1),
       }),
     );
-    panel.scrollTop = panel.scrollHeight;
+    const input = $('[data-key="palette.' + brush + '.name"]');
+    input.focus();
+    input.select();
   } else {
     if (a === "add")
       change(() => {
         let r = ring("New layer", 3, 25);
-        r.paint.fill(14);
+        r.paint.fill(unplanned);
         edit = s.rings.push(r) - 1;
       });
     else if (a === "remove")
@@ -1647,7 +1727,7 @@ document.onclick = (e) => {
       });
     else {
       tab = +(a === "legend");
-      edit = a.startsWith("edit") ? i : -1;
+      edit = a.startsWith("edit") ? i : tab ? edit : -1;
       render();
     }
     panel.scrollTop = 0;
