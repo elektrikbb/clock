@@ -1268,6 +1268,12 @@ const library = JSON.parse(
 let fallback = s,
   activeId = "base",
   clockDay = todayInZone();
+function defaultSchedule() {
+  return library.clocks[library.defaultId] ? library.defaultId : "base";
+}
+function scheduleFor(date) {
+  return library.dates[date] ?? defaultSchedule();
+}
 function clockById(id) {
   return library.clocks[id]?.data ?? fallback;
 }
@@ -1279,7 +1285,7 @@ function storeLibrary() {
 }
 function useClock(id) {
   clockDay = todayInZone();
-  id = id ?? library.dates[clockDay] ?? "base";
+  id = id ?? scheduleFor(clockDay);
   if (activeId === id) return;
   activeId = id;
   s = clockById(id);
@@ -1324,7 +1330,7 @@ function clockTools(date) {
           (id === assigned ? "selected" : "") +
           ">" +
           esc(clockById(id).title) +
-          (id === "base" ? " (default)" : "") +
+          (id === defaultSchedule() ? " (default)" : "") +
           "</option>",
       )
       .join("") +
@@ -1451,7 +1457,7 @@ function renderCalendar() {
           "",
           dot(clockColor(id)) +
             esc(clockById(id).title) +
-            (id === "base" ? " · Default" : ""),
+            (id === defaultSchedule() ? " · Default" : ""),
           "box",
           "Edit this clock",
         ),
@@ -1497,8 +1503,7 @@ function calendarAction(action) {
     return true;
   }
   if (action === "clockView") {
-    if (calendarOpen || activeId !== (library.dates[todayInZone()] ?? "base"))
-      openClock();
+    if (calendarOpen || activeId !== scheduleFor(todayInZone())) openClock();
     return true;
   }
   if (action === "calendarToggle") {
@@ -1684,7 +1689,7 @@ function render() {
   $("[data-do=undo]").disabled = !history.length;
   $("[data-do=redo]").disabled = !future.length;
   let html =
-    (activeId !== (library.dates[todayInZone()] ?? "base")
+    (activeId !== scheduleFor(todayInZone())
       ? btn("clockView", "arrow-left", "Return to today", "box") +
         "<p>Editing " +
         esc(s.title) +
@@ -2083,6 +2088,13 @@ function change(fn) {
 document.onchange = (e) => {
   let el = e.target,
     path = el.dataset.key;
+  if (el.id === "defaultSchedule") {
+    library.defaultId = el.value;
+    storeLibrary();
+    useClock();
+    render();
+    return;
+  }
   if (!path) return;
   if (el.type === "date") {
     if (!el.validity.valid) return;
@@ -2333,12 +2345,12 @@ function scheduleAction(a) {
                 dot(clockColor(id)) +
                   "<span>" +
                   esc(clockById(id).title) +
-                  (id === "base" ? " · Default" : "") +
+                  (id === defaultSchedule() ? " · Default" : "") +
                   "</span>",
                 id === activeId ? "selected" : "",
                 "Open schedule",
               ) +
-              (id === "base"
+              (id === "base" || id === defaultSchedule()
                 ? ""
                 : btn(
                     "removeSchedule-" + id,
@@ -2350,14 +2362,28 @@ function scheduleAction(a) {
               "</div>",
           )
           .join("") +
+        '<label>Default schedule<select id="defaultSchedule">' +
+        clockList()
+          .map(
+            (id) =>
+              '<option value="' +
+              id +
+              '" ' +
+              (id === defaultSchedule() ? "selected" : "") +
+              ">" +
+              esc(clockById(id).title) +
+              "</option>",
+          )
+          .join("") +
+        "</select><small>Used on days without an assignment.</small></label>" +
         btn("addSchedule", "plus", "Add schedule", "add") +
         btn("rename", "pencil", "Edit name & color");
       icons();
     }
     return true;
   }
-  menu.hidden = true;
   if (!a) return false;
+  menu.hidden = true;
   if (a.startsWith("switch-")) {
     openClock(a.slice(7));
     return true;
@@ -2426,6 +2452,7 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") $("#scheduleMenu").hidden = true;
 });
 document.onclick = (e) => {
+  if (!e.target.closest(".schedulePicker")) $("#scheduleMenu").hidden = true;
   let a = e.target.closest("[data-do]")?.dataset.do;
   if (scheduleAction(a) || !a || calendarAction(a)) return;
   let i = Number(a.match(/\d+/)?.[0]),
