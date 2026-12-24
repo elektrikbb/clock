@@ -448,7 +448,8 @@ function adjustDay({ noon, solar, times, crossings }) {
   const edited = customKeys();
   let prayers = s.rules.map(
     ({ base, value, offset, time, percent = 50 }, j) => {
-      let d = times[names[j].toLowerCase()].instant,
+      const adhanAt = times[names[j].toLowerCase()].instant;
+      let d = adhanAt,
         missing = false;
       const key = names[j].toLowerCase();
       if (
@@ -507,7 +508,7 @@ function adjustDay({ noon, solar, times, crossings }) {
       let at = new Date(
         +d + (offset + (base === "Clock degrees" ? value * 4 : 0)) * 60000,
       );
-      return { at, m: minute(at), j, missing };
+      return { adhanAt, at, m: minute(at), j, missing };
     },
   );
   return {
@@ -1010,8 +1011,8 @@ function tick() {
   let t = now + d.getSeconds() / 60,
     next = days
       .flatMap((day) => day.prayers)
-      .filter((p) => p.at > d)
-      .sort((a, b) => a.at - b.at)[0];
+      .filter((p) => p.adhanAt > d)
+      .sort((a, b) => a.adhanAt - b.adhanAt)[0];
   const start = s.center === "None" ? 0 : 116;
   const tip = outerRadius + (s.scale === "Off" ? 0 : 16);
   $("#needle").innerHTML =
@@ -1045,7 +1046,7 @@ function tick() {
             "Next · " +
             names[next.j] +
             " " +
-            fmt(next.m) +
+            fmt(minute(next.adhanAt)) +
             "</div>"
           : "");
   const rows = [];
@@ -2000,7 +2001,7 @@ function settings() {
             standardAsr,
             "Hanafi (two shadow lengths)",
           ])) +
-      "<p>Applies to today and all forecasts. Check your local timetable.</p>" +
+      "<p>The live clock shows the next adhan from this preset. Custom angles, anchors and offsets apply to the rings and forecasts. Check your local timetable.</p>" +
       field("Forecast days", "days", s.days, "number", 'min="1" max="365"') +
       "<p>Rules affect all prayer rings. Clock degrees rotate by 4 minutes per degree. Altitudes use the local horizon. If no crossing occurs, the calculated prayer is used.</p>" +
       s.rules
