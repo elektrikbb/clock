@@ -1326,16 +1326,59 @@ function taskSummary(date, compact = false) {
   const list = tasks[date] || [];
   if (!list.length) return "";
   const remaining = list.filter((t) => !t.done);
-  return `<small class="taskSummary">${list.length - remaining.length}/${list.length} done · ${remaining.length ? (compact ? "" : "Latest unfinished · ") + esc(remaining.at(-1).text) : "All complete"}</small>`;
+  return `<small class="taskSummary">${list.length - remaining.length}/${list.length} done · ${remaining.length ? (compact ? "" : "Next · ") + esc(remaining[0].text) : "All complete"}</small>`;
 }
 function taskRows(date) {
   return (tasks[date] || [])
     .map(
       (t, i) =>
-        `<div class="taskRow"><label><input type="checkbox" data-index="${i}" ${t.done ? "checked" : ""}><span>${esc(t.text)}</span></label><button data-remove="${i}" aria-label="Remove task">×</button></div>`,
+        `<div class="taskRow"><button class="taskGrip" data-move="${i}" title="Drag or use arrow keys to reorder" aria-label="Move task ${i + 1} up or down">⠿</button><label><input type="checkbox" data-index="${i}" ${t.done ? "checked" : ""}><span>${esc(t.text)}</span></label><button data-remove="${i}" aria-label="Remove task">×</button></div>`,
     )
     .join("");
 }
+function moveTask(handle, to) {
+  const card = handle.closest(".taskCard"),
+    from = +handle.dataset.move;
+  if (from === to || to < 0 || to >= tasks[card.dataset.date].length) return;
+  updateTasks(card, (list) => list.splice(to, 0, list.splice(from, 1)[0]));
+  card.querySelectorAll(".taskGrip")[to].focus({ preventScroll: true });
+}
+calendar.addEventListener("keydown", (e) => {
+  if (
+    !e.target.matches(".taskGrip") ||
+    !["ArrowUp", "ArrowDown"].includes(e.key)
+  )
+    return;
+  e.preventDefault();
+  moveTask(e.target, +e.target.dataset.move + (e.key === "ArrowUp" ? -1 : 1));
+});
+calendar.addEventListener("pointerdown", (e) => {
+  const grip = e.target.closest(".taskGrip");
+  if (!grip || e.button !== 0 || !e.isPrimary) return;
+  const row = grip.parentElement,
+    rows = [...row.parentElement.children],
+    from = +grip.dataset.move;
+  let target = row;
+  grip.setPointerCapture(e.pointerId);
+  row.classList.add("dragging");
+  grip.onpointermove = (event) => {
+    target.classList.remove("insertBefore", "insertAfter");
+    const y = event.clientY;
+    target =
+      rows.find((item) => item.getBoundingClientRect().bottom > y) ||
+      rows.at(-1);
+    if (target !== row)
+      target.classList.add(
+        rows.indexOf(target) < from ? "insertBefore" : "insertAfter",
+      );
+  };
+  grip.onlostpointercapture = () => {
+    row.classList.remove("dragging");
+    target.classList.remove("insertBefore", "insertAfter");
+    grip.onpointermove = grip.onpointerup = grip.onlostpointercapture = null;
+  };
+  grip.onpointerup = () => moveTask(grip, rows.indexOf(target));
+});
 function renderPins() {
   const dates = Object.keys(pins).sort();
   const card = (d) => `<article class="taskCard" data-date="${d}">

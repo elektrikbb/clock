@@ -26,7 +26,20 @@ try {
     await p.fill(".taskForm input", task);
     await p.click(".taskForm button");
   }
+  assert.match(await p.textContent(".pinCountdown"), /Book hotel/);
+  const grips = p.locator(".taskGrip");
+  await grips.last().dragTo(grips.first());
+  await p.reload();
+  await click("pinsView");
+  assert.deepEqual(await p.locator(".taskRow span").allTextContents(), [
+    "Pack",
+    "Book hotel",
+  ]);
   assert.match(await p.textContent(".pinCountdown"), /0\/2 done.*Pack/);
+  await p.locator(".taskRow input").first().check();
+  assert.match(await p.textContent(".pinCountdown"), /Book hotel/);
+  await p.locator(".taskRow input").first().uncheck();
+  await grips.first().press("ArrowDown");
   await p.locator(".taskRow input").last().check();
   await p.reload();
   assert.match(await p.textContent(".pinCountdown"), /1\/2 done.*Book hotel/);
