@@ -1,0 +1,41 @@
+import { chromium } from "playwright";
+import assert from "node:assert/strict";
+const b = await chromium.launch({
+  executablePath: "/usr/bin/chromium",
+  args: ["--no-sandbox"],
+});
+try {
+  const p = await b.newPage();
+  p.setDefaultTimeout(2500);
+  p.on("pageerror", console.error);
+  await p.route("http://localhost/clock/", (r) =>
+    r.fulfill({ path: "index.html", contentType: "text/html" }),
+  );
+  await p.clock.setFixedTime(new Date("2027-01-10T23:30:00Z"));
+  await p.goto("http://localhost/clock/");
+  const click = (a) =>
+    p
+      .locator('[data-do="' + a + '"]')
+      .first()
+      .click();
+  await click("pinsView");
+  await click("newPin");
+  await p.fill("#pinNote", "Trip");
+  await click("savePin");
+  for (const task of ["Book hotel", "Pack"]) {
+    await p.fill(".taskForm input", task);
+    await p.click(".taskForm button");
+  }
+  assert.match(await p.textContent(".pinCountdown"), /0\/2 done.*Pack/);
+  await p.locator(".taskRow input").last().check();
+  await p.reload();
+  assert.match(await p.textContent(".pinCountdown"), /1\/2 done.*Book hotel/);
+  await click("pinsView");
+  assert.ok(await p.locator(".taskRow input").last().isChecked());
+  await p.locator(".taskRow input").first().check();
+  assert.match(await p.textContent(".pinCountdown"), /2\/2 done.*All complete/);
+  await click("calendarToggle");
+  await p.waitForSelector(".dates");
+} finally {
+  await b.close();
+}

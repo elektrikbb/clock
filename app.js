@@ -1320,32 +1320,107 @@ function useClock(id) {
 function dayOffset(date, n) {
   return new Date(Date.parse(date) + 86400000 * n).toISOString().split("T")[0];
 }
+let pinsOpen = false;
+const tasks = JSON.parse(localStorage.orbitTasks || "{}");
+function taskSummary(date, compact = false) {
+  const list = tasks[date] || [];
+  if (!list.length) return "";
+  const remaining = list.filter((t) => !t.done);
+  return `<small class="taskSummary">${list.length - remaining.length}/${list.length} done · ${remaining.length ? (compact ? "" : "Latest unfinished · ") + esc(remaining.at(-1).text) : "All complete"}</small>`;
+}
+function taskRows(date) {
+  return (tasks[date] || [])
+    .map(
+      (t, i) =>
+        `<div class="taskRow"><label><input type="checkbox" data-index="${i}" ${t.done ? "checked" : ""}><span>${esc(t.text)}</span></label><button data-remove="${i}" aria-label="Remove task">×</button></div>`,
+    )
+    .join("");
+}
+function renderPins() {
+  const dates = Object.keys(pins).sort();
+  const card = (d) => `<article class="taskCard" data-date="${d}">
+ <div class="row"><strong>${longDate(d)}</strong><div class="grow"></div>${btn("pin-" + d, "", "Edit pin", "box")}</div>
+ <h3>${esc(pins[d])}</h3><div class="progressText" aria-live="polite">${taskSummary(d)}</div>
+ <div class="tasks">${taskRows(d)}</div>
+ <form class="taskForm"><input required aria-label="New task" placeholder="Add a task…" autocomplete="off"><button class="box">Add</button></form></article>`;
+  const past = dates.filter((d) => d < calendarToday).reverse();
+  calendar.innerHTML = `<div class="pinsView"><div class="row"><h2>Pins</h2><div class="grow"></div><input type="date" id="pinDate" aria-label="Pin date" value="${calendarToday}" min="1000-01-01" max="9999-12-31">${btn("newPin", "", "Add pin", "box")}</div>
+ ${dates.length ? "" : "<p>Choose a date and add a pin to start a checklist.</p>"}
+ ${dates
+   .filter((d) => d >= calendarToday)
+   .map(card)
+   .join("")}
+ ${past.length ? "<h3>Past pins</h3>" + past.map(card).join("") : ""}</div>`;
+}
+function updateTasks(card, change) {
+  const date = card.dataset.date;
+  change((tasks[date] ??= []));
+  localStorage.orbitTasks = JSON.stringify(tasks);
+  card.querySelector(".progressText").innerHTML = taskSummary(date);
+  card.querySelector(".tasks").innerHTML = taskRows(date);
+  $("#headerPin").innerHTML = headerCountdown();
+}
+calendar.addEventListener("submit", (e) => {
+  if (!e.target.matches(".taskForm")) return;
+  e.preventDefault();
+  const input = e.target.querySelector("input"),
+    text = input.value.trim();
+  if (text)
+    updateTasks(input.closest(".taskCard"), (list) =>
+      list.push({ text, done: false }),
+    );
+  input.value = "";
+  input.focus();
+});
+calendar.addEventListener("change", (e) => {
+  const el = e.target;
+  if (!el.matches("[data-index]")) return;
+  const card = el.closest(".taskCard");
+  updateTasks(card, (list) => (list[el.dataset.index].done = el.checked));
+  card
+    .querySelectorAll("input[type=checkbox]")
+    [el.dataset.index].focus({ preventScroll: true });
+});
+calendar.addEventListener("click", (e) => {
+  const el = e.target.closest("[data-remove]");
+  if (el)
+    updateTasks(el.closest(".taskCard"), (list) =>
+      list.splice(+el.dataset.remove, 1),
+    );
+});
 function headerCountdown() {
   const today = todayInZone();
   const upcoming = Object.keys(pins)
     .sort()
     .filter((d) => d >= today);
-  if (!upcoming.length) return "";
+  const overdue = Object.keys(pins)
+    .filter((d) => d < today && tasks[d]?.some((t) => !t.done))
+    .sort()
+    .reverse();
+  const dates = upcoming.concat(overdue);
+  if (!dates.length) return "";
   return (
     '<details id="pinPicker"><summary class="pinCountdown" aria-label="Upcoming pins">' +
     icon("pin") +
     "<span>" +
-    countdown(upcoming[0], today) +
+    (upcoming.length ? countdown(upcoming[0], today) : "Unfinished") +
+    taskSummary(dates[0], true) +
     "</span>" +
     icon("chevron-down") +
-    '</summary><div class="pinMenu"><small>Upcoming pins</small>' +
-    upcoming
+    '</summary><div class="pinMenu"><small>Pins &amp; tasks</small>' +
+    dates
       .map((date) =>
         btn(
           "jump-" + date,
           "",
           "<b>" +
-            countdown(date, today) +
+            (date < today ? "Overdue" : countdown(date, today)) +
             " · " +
             longDate(date) +
             "</b><span>" +
             esc(pins[date]) +
-            "</span>",
+            "</span>" +
+            taskSummary(date),
           "",
           "Open " + date,
         ),
@@ -1395,6 +1470,7 @@ function clockTools(date) {
 }
 function openClock(id) {
   useClock(id);
+  pinsOpen = false;
   calendarOpen = false;
   document.body.classList.remove("showCalendar");
   calendar.hidden = true;
@@ -1404,6 +1480,7 @@ useClock();
 function renderCalendar() {
   calendarToday = todayInZone();
   if ($("#headerPin")) $("#headerPin").innerHTML = headerCountdown();
+  if (pinsOpen) return renderPins();
   calendarYear ??= Number(calendarToday.slice(0, 4));
   const next = Object.keys(pins)
     .sort()
@@ -1549,8 +1626,15 @@ function calendarAction(action) {
     if (calendarOpen || activeId !== scheduleFor(todayInZone())) openClock();
     return true;
   }
-  if (action === "calendarToggle") {
-    if (!calendarOpen) {
+  if (action === "newPin") {
+    const date = $("#pinDate");
+    if (date.value && date.reportValidity()) editPin(date.value);
+    return true;
+  }
+  if (action === "calendarToggle" || action === "pinsView") {
+    if (!calendarOpen || pinsOpen !== (action === "pinsView")) {
+      pinsOpen = action === "pinsView";
+      calendar.scrollTop = 0;
       calendarOpen = true;
       document.body.classList.add("showCalendar");
       calendar.hidden = false;
@@ -1639,7 +1723,16 @@ function calendarAction(action) {
         return true;
       }
       pins[selectedDate] = input.value.trim();
-    } else delete pins[selectedDate];
+    } else {
+      if (
+        tasks[selectedDate]?.length &&
+        !confirm("Delete this pin and its checklist?")
+      )
+        return true;
+      delete tasks[selectedDate];
+      localStorage.orbitTasks = JSON.stringify(tasks);
+      delete pins[selectedDate];
+    }
     localStorage.orbitPins = JSON.stringify(pins);
     dialog.close();
     renderCalendar();
@@ -1694,8 +1787,15 @@ function render() {
       "calendarToggle",
       "calendar-days",
       "<span>Calendar</span>",
-      calendarOpen ? "selected" : "",
+      calendarOpen && !pinsOpen ? "selected" : "",
       "Calendar editor",
+    ) +
+    btn(
+      "pinsView",
+      "pin",
+      "<span>Pins</span>",
+      pinsOpen ? "selected" : "",
+      "Pins",
     ) +
     "</nav>" +
     btn(
