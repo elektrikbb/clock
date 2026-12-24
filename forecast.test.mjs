@@ -20,9 +20,14 @@ try {
       .click();
   const ring = (i) => p.locator('[data-ring="' + i + '"]').innerHTML();
   const before = await Promise.all([0, 1, 2].map(ring));
-  await click("freeze1");
+  await click("edit1");
+  await p.fill("input[type=date]", "2027-07-14");
+  assert.notEqual(await ring(1), before[1]);
+  assert.equal(await ring(2), before[2]);
+  await p.fill("input[type=date]", "2027-01-10");
+  await click("back");
   await click("edit2");
-  await click("freeze2");
+  await p.fill("input[type=date]", "2027-01-10");
   await p.clock.setFixedTime(new Date("2027-06-21T12:00:00Z"));
   await p.reload();
   assert.notEqual(await ring(0), before[0]);
@@ -48,10 +53,14 @@ try {
   await p.reload();
   assert.equal(await ring(1), before[1]);
   assert.equal(await ring(2), before[2]);
-  await click("freeze1");
+  await click("edit1");
+  await click("rolling");
+  await click("back");
   assert.notEqual(await ring(1), before[1]);
   assert.equal(await ring(2), before[2]);
-  await click("freeze2");
+  await click("edit2");
+  await click("rolling");
+  await click("back");
   assert.notEqual(await ring(2), before[2]);
   await p.evaluate(() => {
     const data = JSON.parse(localStorage.orbit1);

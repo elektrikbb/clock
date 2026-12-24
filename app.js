@@ -13,8 +13,6 @@ import {
   GripVertical,
   Eye,
   EyeOff,
-  Lock,
-  LockOpen,
   Plus,
   Minus,
   Maximize,
@@ -48,8 +46,7 @@ const $ = (s) => document.querySelector(s),
         GripVertical,
         Eye,
         EyeOff,
-        Lock,
-        LockOpen,
+
         Plus,
         Minus,
         Maximize,
@@ -559,15 +556,31 @@ function forecastFor(layer) {
     ? windows.get(layer.startDate ?? dateKey)
     : [days[1]];
 }
-function lockButton(l, i, full = false) {
-  if (l.type !== 1 && l.type !== 2) return "";
-  const title = l.startDate ? "Unlock start date" : "Lock start date";
-  return btn(
-    "freeze" + i,
-    l.startDate ? "lock" : "lock-open",
-    full ? title : "",
-    full ? "box" : "",
-    title,
+function forecastDates(layer, key) {
+  const start = layer.startDate ?? dateKey;
+  const end = new Date(Date.parse(start + "T12:00Z") + (s.days - 1) * 86400000)
+    .toISOString()
+    .slice(0, 10);
+  return (
+    field(
+      "Forecast start date",
+      key + "startDate",
+      layer.startDate ?? "",
+      "date",
+      'min="1000-01-01" max="9998-12-31"',
+    ) +
+    "<small>" +
+    (layer.startDate ? "Selected start" : "Rolling from today") +
+    " · " +
+    s.days +
+    " days<br>" +
+    start +
+    " → " +
+    end +
+    "</small>" +
+    (layer.startDate
+      ? btn("rolling", "", "Always start today", "box")
+      : "<p>Leave blank to start from today each day.</p>")
   );
 }
 function draw() {
@@ -1191,11 +1204,7 @@ function render() {
                 ? "Today · Advanced"
                 : "Today · Sun & moon"
               : l.type < 3
-                ? l.startDate
-                  ? s.days + " days · Locked"
-                  : s.days +
-                    " days · " +
-                    (l.type === 1 ? "Overlap" : "5 prayers")
+                ? s.days + " days · " + (l.startDate ?? "Today")
                 : l.n +
                   " segments" +
                   (decorations(l).labels.enabled
@@ -1204,7 +1213,6 @@ function render() {
                       ? " · Prayer points"
                       : "")) +
             "</small></div>" +
-            lockButton(l, i) +
             btn(
               "hide" + i,
               l.hide ? "eye-off" : "eye",
@@ -1238,25 +1246,8 @@ function render() {
           btn("out", "arrow-down", "", "", "Move outward"),
       ) +
       field("Layer name", k + "name", l.name) +
-      (l.startDate
-        ? "<small>" +
-          types[l.type] +
-          " · " +
-          s.days +
-          " days from " +
-          esc(l.startDate) +
-          " · " +
-          esc(s.zone) +
-          "</small>"
-        : select("Fill", k + "type", types[l.type], types));
-    if (l.type === 1 || l.type === 2)
-      html +=
-        lockButton(l, edit, true) +
-        "<p>" +
-        (l.startDate
-          ? "The start date stays fixed. Prayer settings and forecast length still apply."
-          : "Pin today as the start date. Unlock to start from the current day again.") +
-        "</p>";
+      select("Fill", k + "type", types[l.type], types);
+    if (l.type === 1 || l.type === 2) html += forecastDates(l, k);
     if (l.type === 0) {
       html += select(
         "Day & night mode",
@@ -1484,6 +1475,14 @@ document.onchange = (e) => {
   let el = e.target,
     path = el.dataset.key;
   if (!path) return;
+  if (el.type === "date") {
+    if (!el.validity.valid) return;
+    change(() => {
+      if (el.value) s.rings[edit].startDate = el.value;
+      else delete s.rings[edit].startDate;
+    });
+    return;
+  }
   if (el.type === "checkbox") {
     const d = decorations(s.rings[edit])[path.split(".")[3]];
     change(() => (d.enabled = el.checked));
@@ -1662,13 +1661,8 @@ document.onclick = (e) => {
     });
     return;
   }
-  if (a.startsWith("freeze")) {
-    const layer = s.rings[i];
-    compute();
-    change(() => {
-      if (layer.startDate) delete layer.startDate;
-      else layer.startDate = dateKey;
-    });
+  if (a === "rolling") {
+    change(() => delete l.startDate);
     return;
   }
   if (a === "dial")
