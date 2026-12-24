@@ -987,6 +987,11 @@ function draw() {
   tick();
 }
 function tick() {
+  if (!calendarOpen && clockDay !== todayInZone()) {
+    useClock();
+    render();
+    return;
+  }
   if (calendarOpen) {
     if (calendarToday !== todayInZone()) renderCalendar();
     return;
@@ -1230,8 +1235,98 @@ const longDate = (date) =>
     timeZone: "UTC",
     dateStyle: "full",
   });
+const library = JSON.parse(
+  localStorage.orbitCalendar || '{"clocks":{},"dates":{}}',
+);
+let fallback = s,
+  activeId = "base",
+  clockDay = todayInZone();
+function clockById(id) {
+  return library.clocks[id]?.data ?? fallback;
+}
+function clockColor(id) {
+  return library.clocks[id]?.color ?? "#315ff5";
+}
+function storeLibrary() {
+  localStorage.orbitCalendar = JSON.stringify(library);
+}
+function useClock(id) {
+  clockDay = todayInZone();
+  id = id ?? library.dates[clockDay] ?? "base";
+  if (activeId === id) return;
+  activeId = id;
+  s = clockById(id);
+  s.zone = fallback.zone;
+  s.city = fallback.city;
+  history = [];
+  future = [];
+  edit = -1;
+  tab = 0;
+  brush = firstCustom;
+  cached = "";
+}
+function dayOffset(date, n) {
+  return new Date(Date.parse(date) + 86400000 * n).toISOString().split("T")[0];
+}
+function headerCountdown() {
+  const today = todayInZone();
+  const next = Object.keys(pins)
+    .sort()
+    .find((d) => d >= today);
+  return next
+    ? btn("showNext", "pin", countdown(next, today), "pinCountdown", pins[next])
+    : "";
+}
+function countdown(date, today = calendarToday) {
+  const n = (Date.parse(date) - Date.parse(today)) / 86400000;
+  return n === 0 ? "Today" : n === 1 ? "1 day left" : n + " days left";
+}
+function clockList() {
+  return ["base", ...Object.keys(library.clocks)];
+}
+function clockTools(date) {
+  const assigned = library.dates[date];
+  return (
+    '<hr><label>Clock for this day<select id="assignment"><option value="">No assignment</option>' +
+    clockList()
+      .map(
+        (id) =>
+          '<option value="' +
+          id +
+          '" ' +
+          (id === assigned ? "selected" : "") +
+          ">" +
+          esc(clockById(id).title) +
+          (id === "base" ? " (default)" : "") +
+          "</option>",
+      )
+      .join("") +
+    '<option value="new">New copy of current clock…</option></select></label>' +
+    '<label id="newName" hidden>New clock name<input id="clockName" placeholder="Weekend"></label>' +
+    '<div class="row">' +
+    btn("assignDay", "", "Assign clock", "box") +
+    (assigned ? btn("openDay", "pencil", "Edit clock") : "") +
+    "</div>" +
+    (assigned
+      ? '<details class="copyPanel"><summary>Copy clock to other dates</summary><p>Link these dates to ' +
+        esc(clockById(assigned).title) +
+        '. This replaces clock assignments and keeps all pins.</p><label>From<input type="date" id="copyFrom" min="1000-01-01" max="9999-12-31" required></label><label>Through (optional)<input type="date" id="copyTo" min="1000-01-01" max="9999-12-31"></label>' +
+        btn("copyDays", "", "Copy clock", "primary") +
+        "</details>"
+      : "")
+  );
+}
+function openClock(id) {
+  useClock(id);
+  calendarOpen = false;
+  document.body.classList.remove("showCalendar");
+  calendar.hidden = true;
+  render();
+}
+useClock();
 function renderCalendar() {
   calendarToday = todayInZone();
+  if ($("#headerPin")) $("#headerPin").innerHTML = headerCountdown();
   calendarYear ??= Number(calendarToday.slice(0, 4));
   const next = Object.keys(pins)
     .sort()
@@ -1247,7 +1342,17 @@ function renderCalendar() {
       const dates = range(count)
         .map((i) => {
           const date = calendarYear + "-" + pad(m + 1) + "-" + pad(i + 1);
-          const note = pins[date];
+          const note = pins[date],
+            id = library.dates[date];
+          const link = id
+            ? '<i class="clockLine ' +
+              (library.dates[dayOffset(date, -1)] === id ? "joinsLeft " : "") +
+              (library.dates[dayOffset(date, 1)] === id ? "joinsRight" : "") +
+              '" style="background:' +
+              clockColor(id) +
+              '"></i>'
+            : "";
+
           return (
             '<button data-do="pin-' +
             date +
@@ -1255,13 +1360,18 @@ function renderCalendar() {
             longDate(date) +
             (note ? ", pinned" : "") +
             '" title="' +
-            esc(note || longDate(date)) +
+            esc(
+              [note || longDate(date), id ? clockById(id).title : ""]
+                .filter(Boolean)
+                .join(" · "),
+            ) +
             '" ' +
             (date === calendarToday ? 'aria-current="date"' : "") +
             ' class="' +
             (note ? "pinned" : "") +
             '">' +
             (i + 1) +
+            link +
             "</button>"
           );
         })
@@ -1295,7 +1405,7 @@ function renderCalendar() {
           "pin-" + next,
           "pin",
           "<div><b>Next pin · " +
-            (next === calendarToday ? "Today · " : "") +
+            (countdown(next) + " · ") +
             longDate(next) +
             "</b><div>" +
             esc(pins[next]) +
@@ -1306,6 +1416,21 @@ function renderCalendar() {
       : '<div class="nextPin row">' +
         icon("pin") +
         "<div><b>No upcoming pins</b><div>Select a day to add a note.</div></div></div>") +
+    '<div class="clockList"><b>Clocks</b>' +
+    clockList()
+      .map((id) =>
+        btn(
+          "openClock-" + id,
+          "",
+          dot(clockColor(id)) +
+            esc(clockById(id).title) +
+            (id === "base" ? " · Default" : ""),
+          "box",
+          "Edit this clock",
+        ),
+      )
+      .join("") +
+    "</div>" +
     '<div class="months">' +
     months +
     "</div></div>";
@@ -1315,27 +1440,104 @@ function editPin(date) {
   selectedDate = date;
   dialog.innerHTML =
     row("<h3>" + longDate(date) + "</h3>", btn("close", "x")) +
-    '<label>Pin note<textarea id="pinNote" rows="5" placeholder="What do you want to remember?">' +
+    '<label>Pin note<textarea id="pinNote" rows="3" placeholder="What do you want to remember?">' +
     esc(pins[date] || "") +
     '</textarea></label><div class="row">' +
     (pins[date] ? btn("deletePin", "trash-2", "Delete") : "") +
     '<div class="grow"></div>' +
     btn("close", "", "Cancel") +
     btn("savePin", "pin", "Save pin", "primary") +
-    "</div>";
+    "</div>" +
+    clockTools(date);
+  $("#assignment").onchange = () => {
+    $("#newName").hidden = $("#assignment").value !== "new";
+  };
   icons();
   dialog.showModal();
   $("#pinNote").focus();
 }
 function calendarAction(action) {
+  if (action === "showNext") {
+    const next = Object.keys(pins)
+      .sort()
+      .find((d) => d >= todayInZone());
+    if (next) {
+      calendarYear = Number(next.slice(0, 4));
+      calendarAction("calendarToggle");
+      renderCalendar();
+      calendar.scrollTop = 0;
+    }
+    return true;
+  }
+  if (action === "clockView") {
+    if (calendarOpen || activeId !== (library.dates[todayInZone()] ?? "base"))
+      openClock();
+    return true;
+  }
   if (action === "calendarToggle") {
-    calendarOpen = !calendarOpen;
-    document.body.classList.toggle("showCalendar", calendarOpen);
-    calendar.hidden = !calendarOpen;
-    render();
+    if (!calendarOpen) {
+      calendarOpen = true;
+      document.body.classList.add("showCalendar");
+      calendar.hidden = false;
+      render();
+    }
     return true;
   }
   if (!calendarOpen) return false;
+  if (action.startsWith("openClock-") || action === "openDay") {
+    dialog.close();
+    openClock(
+      action === "openDay" ? library.dates[selectedDate] : action.slice(10),
+    );
+    return true;
+  }
+  if (action === "assignDay" || action === "copyDays") {
+    if (action === "assignDay") {
+      let id = $("#assignment").value;
+      if (id === "new") {
+        const title = $("#clockName").value.trim();
+        if (!title) {
+          $("#clockName").focus();
+          return true;
+        }
+        id = "c" + Date.now();
+        library.clocks[id] = {
+          color:
+            "hsl(" +
+            ((Object.keys(library.clocks).length * 137 + 165) % 360) +
+            " 65% 42%)",
+          data: { ...structuredClone(s), title },
+        };
+      }
+      if (id) library.dates[selectedDate] = id;
+      else delete library.dates[selectedDate];
+    } else {
+      const from = $("#copyFrom"),
+        to = $("#copyTo");
+      if (!from.reportValidity()) return true;
+      to.min = from.value;
+      if (!to.reportValidity()) return true;
+      const end = to.value || from.value;
+      const n = (Date.parse(end) - Date.parse(from.value)) / 86400000 + 1;
+      if (n > 3660) {
+        to.setCustomValidity("Choose up to 3,660 days per copy.");
+        to.reportValidity();
+        to.setCustomValidity("");
+        return true;
+      }
+      for (let i = 0; i < n; i++)
+        library.dates[dayOffset(from.value, i)] = library.dates[selectedDate];
+    }
+    storeLibrary();
+    const draft = $("#pinNote").value;
+    dialog.close();
+    renderCalendar();
+    if (draft !== (pins[selectedDate] || "")) {
+      editPin(selectedDate);
+      $("#pinNote").value = draft;
+    }
+    return true;
+  }
   if (action.startsWith("pin-")) {
     editPin(action.slice(4));
     return true;
@@ -1388,14 +1590,26 @@ function render() {
       .join("") +
     '</svg><strong>Orbit</strong><i class="divider"></i>' +
     btn("rename", "", esc(s.title) + icon("pencil"), "hide") +
+    '<div id="headerPin">' +
+    headerCountdown() +
+    "</div>" +
     '<div class="grow"></div>' +
+    '<nav class="viewSwitch">' +
+    btn(
+      "clockView",
+      "clock",
+      "<span>Clock</span>",
+      calendarOpen ? "" : "selected",
+      "Clock for today",
+    ) +
     btn(
       "calendarToggle",
-      calendarOpen ? "clock" : "calendar-days",
-      '<span class="hide">' + (calendarOpen ? "Clock" : "Calendar") + "</span>",
-      "box",
-      calendarOpen ? "Back to clock" : "Calendar editor",
+      "calendar-days",
+      "<span>Calendar</span>",
+      calendarOpen ? "selected" : "",
+      "Calendar editor",
     ) +
+    "</nav>" +
     btn(
       "location",
       "map-pin",
@@ -1430,6 +1644,12 @@ function render() {
   $("[data-do=undo]").disabled = !history.length;
   $("[data-do=redo]").disabled = !future.length;
   let html =
+    (activeId !== (library.dates[todayInZone()] ?? "base")
+      ? btn("clockView", "arrow-left", "Return to today", "box") +
+        "<p>Editing " +
+        esc(s.title) +
+        " for all linked dates.</p>"
+      : "") +
     '<div class="tabs">' +
     btn("layers", "layers", "Layers", !tab ? "on" : "") +
     btn("legend", "palette", "Legend", tab ? "on" : "") +
@@ -1793,7 +2013,14 @@ function settings() {
   );
 }
 function save() {
-  localStorage.orbit1 = JSON.stringify(s);
+  if (activeId === "base") fallback = s;
+  else {
+    library.clocks[activeId].data = s;
+    fallback.zone = s.zone;
+    fallback.city = s.city;
+    storeLibrary();
+  }
+  localStorage.orbit1 = JSON.stringify(fallback);
   render();
 }
 function change(fn) {

@@ -561,3 +561,123 @@ dialog::backdrop {
     display: inline;
   }
 }
+header {
+  position: relative;
+}
+.viewSwitch {
+  display: flex;
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #eff3fa;
+  padding: 4px;
+  border-radius: 12px;
+}
+.viewSwitch button {
+  color: #5d6980;
+  padding: 8px 14px;
+}
+.viewSwitch .selected {
+  color: var(--blue);
+  background: white;
+  box-shadow: 0 1px 4px #1026521a;
+}
+header [data-do="rename"] {
+  max-width: 20vw;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.clockList {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+  margin: 0 0 18px;
+}
+.clockList button {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.clockLine {
+  position: absolute;
+  bottom: 0;
+  height: 4px;
+  left: 12%;
+  right: 12%;
+  border-radius: 5px;
+}
+.clockLine.joinsLeft {
+  left: -1.6px;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+.clockLine.joinsRight {
+  right: -1.6px;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.dates .pinned:after {
+  bottom: auto;
+  top: 3px;
+  right: 4px;
+}
+#newName[hidden] {
+  display: none;
+}
+.copyPanel {
+  margin-top: 16px;
+  padding: 12px;
+  background: #f3f6fc;
+  border-radius: 10px;
+}
+.copyPanel summary {
+  cursor: pointer;
+  color: var(--blue);
+  font-weight: 600;
+}
+@media (max-width: 1100px) {
+  header .hide {
+    display: none;
+  }
+  header {
+    gap: 6px;
+    padding: 0 10px;
+  }
+}
+@media (max-width: 750px) {
+  .viewSwitch span,
+  header strong,
+  header .divider {
+    display: none;
+  }
+  header [data-do="location"] {
+    font-size: 0;
+    gap: 0;
+  }
+  header [data-do="location"] svg:last-child {
+    display: none;
+  }
+  header {
+    gap: 3px;
+    padding: 0 5px;
+  }
+}
+.pinCountdown {
+  color: #315ff5;
+  background: #f0f4ff;
+  font-size: 12px;
+  white-space: nowrap;
+}
+header:has(.pinCountdown) [data-do="rename"] {
+  max-width: 12vw;
+}
+@media (max-width: 1220px) {
+  header:has(.pinCountdown) [data-do="rename"] {
+    display: none;
+  }
+}
+@media (max-width: 750px) {
+  #headerPin {
+    display: none;
+  }
+}

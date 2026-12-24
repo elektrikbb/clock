@@ -43,7 +43,7 @@ try {
   assert.match(await p.innerText(".nextPin"), /Leap day/);
   await p.setViewportSize({ width: 375, height: 812 });
   assert.equal(await p.evaluate(() => document.body.scrollWidth), 375);
-  await click("calendarToggle");
+  await click("clockView");
   assert.ok(await p.locator("#face").isVisible());
 } finally {
   await b.close();
