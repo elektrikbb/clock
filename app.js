@@ -229,10 +229,31 @@ let edit = -1,
   cached = "";
 const color = (i) => s.palette[i].color,
   label = (i) => esc(s.palette[i].name);
+const hourOptions = ["−1 hour", "Automatic", "+1 hour"];
+function shiftHours() {
+  return s.hourAdjustment === hourOptions[0]
+    ? -1
+    : s.hourAdjustment === hourOptions[2]
+      ? 1
+      : 0;
+}
+// Apply the correction after resolving the zone's offset at the original instant.
+function wallDate(d, zone = s.zone) {
+  const date = d.toLocaleDateString("sv-SE", { timeZone: zone });
+  if (!shiftHours()) return date;
+  const hour = Number(
+    d.toLocaleTimeString("en-GB", {
+      timeZone: zone,
+      hourCycle: "h23",
+      hour: "2-digit",
+    }),
+  );
+  return dayOffset(date, Math.floor((hour + shiftHours()) / 24));
+}
 function minute(d) {
   if (!isFinite(+d)) return NaN;
   let [h, m] = clock.format(d).split(":");
-  return +h * 60 + +m;
+  return mod(+h * 60 + +m + 60 * shiftHours());
 }
 function crossing(noon, body, up, angle) {
   let fn = body === "Sun" ? Sun.getPosition : Sun.getMoonPosition;
@@ -402,9 +423,7 @@ function compute() {
     hourCycle: "h23",
   });
   place = places.find((p) => p.key === s.city);
-  dateKey = new Date().toLocaleDateString("sv-SE", {
-    timeZone: "Africa/Casablanca",
-  });
+  dateKey = wallDate(new Date(), "Africa/Casablanca");
   moon = Moon.datasForDay(new Date()).phase.replaceAll("_", " ").toLowerCase();
   const starts = [
     ...new Set(
@@ -417,6 +436,7 @@ function compute() {
     dateKey,
     s.city,
     s.zone,
+    shiftHours(),
     s.days,
     s.rules,
     s.angles,
@@ -1001,9 +1021,7 @@ function tick() {
     return;
   }
   let d = new Date();
-  if (
-    dateKey !== d.toLocaleDateString("sv-SE", { timeZone: "Africa/Casablanca" })
-  ) {
+  if (dateKey !== wallDate(d, "Africa/Casablanca")) {
     render();
     return;
   }
@@ -1033,8 +1051,8 @@ function tick() {
       : '<div class="live">LIVE</div><time>' +
         fmt(now) +
         "</time>" +
-        d.toLocaleDateString("en-US", {
-          timeZone: s.zone,
+        new Date(wallDate(d) + "T12:00Z").toLocaleDateString("en-US", {
+          timeZone: "UTC",
           weekday: "short",
           month: "short",
           day: "numeric",
@@ -1256,8 +1274,7 @@ let calendarOpen = false,
   calendarToday,
   selectedDate;
 const pins = JSON.parse(localStorage.orbitPins || "{}");
-const todayInZone = () =>
-  new Date().toLocaleDateString("sv-SE", { timeZone: s.zone });
+const todayInZone = () => wallDate(new Date());
 const longDate = (date) =>
   new Date(date + "T12:00Z").toLocaleDateString("en-US", {
     timeZone: "UTC",
@@ -1291,6 +1308,7 @@ function useClock(id) {
   activeId = id;
   s = clockById(id);
   s.zone = fallback.zone;
+  s.hourAdjustment = fallback.hourAdjustment;
   s.city = fallback.city;
   history = [];
   future = [];
@@ -1304,12 +1322,37 @@ function dayOffset(date, n) {
 }
 function headerCountdown() {
   const today = todayInZone();
-  const next = Object.keys(pins)
+  const upcoming = Object.keys(pins)
     .sort()
-    .find((d) => d >= today);
-  return next
-    ? btn("showNext", "pin", countdown(next, today), "pinCountdown", pins[next])
-    : "";
+    .filter((d) => d >= today);
+  if (!upcoming.length) return "";
+  return (
+    '<details id="pinPicker"><summary class="pinCountdown" aria-label="Upcoming pins">' +
+    icon("pin") +
+    "<span>" +
+    countdown(upcoming[0], today) +
+    "</span>" +
+    icon("chevron-down") +
+    '</summary><div class="pinMenu"><small>Upcoming pins</small>' +
+    upcoming
+      .map((date) =>
+        btn(
+          "jump-" + date,
+          "",
+          "<b>" +
+            countdown(date, today) +
+            " · " +
+            longDate(date) +
+            "</b><span>" +
+            esc(pins[date]) +
+            "</span>",
+          "",
+          "Open " + date,
+        ),
+      )
+      .join("") +
+    "</div></details>"
+  );
 }
 function countdown(date, today = calendarToday) {
   const n = (Date.parse(date) - Date.parse(today)) / 86400000;
@@ -1491,16 +1534,15 @@ function editPin(date) {
   $("#pinNote").focus();
 }
 function calendarAction(action) {
-  if (action === "showNext") {
-    const next = Object.keys(pins)
-      .sort()
-      .find((d) => d >= todayInZone());
-    if (next) {
-      calendarYear = Number(next.slice(0, 4));
-      calendarAction("calendarToggle");
-      renderCalendar();
-      calendar.scrollTop = 0;
-    }
+  if (action.startsWith("jump-")) {
+    const date = action.slice(5);
+    calendarYear = Number(date.slice(0, 4));
+    calendarAction("calendarToggle");
+    renderCalendar();
+    $('.dates [data-do="pin-' + date + '"]').scrollIntoView({
+      block: "center",
+    });
+    editPin(date);
     return true;
   }
   if (action === "clockView") {
@@ -1669,6 +1711,7 @@ function render() {
             .formatToParts()
             .find((p) => p.type === "timeZoneName").value,
         ) +
+        (shiftHours() ? " " + s.hourAdjustment : "") +
         "</span>" +
         icon("chevron-down"),
       "box",
@@ -2073,6 +2116,7 @@ function save() {
   else {
     library.clocks[activeId].data = s;
     fallback.zone = s.zone;
+    fallback.hourAdjustment = s.hourAdjustment;
     fallback.city = s.city;
     storeLibrary();
   }
@@ -2450,9 +2494,13 @@ function scheduleAction(a) {
   return false;
 }
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") $("#scheduleMenu").hidden = true;
+  if (e.key === "Escape") {
+    $("#scheduleMenu").hidden = true;
+    $("#pinPicker")?.removeAttribute("open");
+  }
 });
 document.onclick = (e) => {
+  if (!e.target.closest("#pinPicker")) $("#pinPicker")?.removeAttribute("open");
   if (!e.target.closest(".schedulePicker")) $("#scheduleMenu").hidden = true;
   let a = e.target.closest("[data-do]")?.dataset.do;
   if (scheduleAction(a) || !a || calendarAction(a)) return;
@@ -2524,6 +2572,13 @@ document.onclick = (e) => {
           "UTC",
           ...Intl.supportedValuesOf("timeZone"),
         ]) +
+        select(
+          "Summer time adjustment",
+          "hourAdjustment",
+          s.hourAdjustment ?? "Automatic",
+          hourOptions,
+        ) +
+        "<small>Automatic follows the time zone. A manual adjustment adds or subtracts one hour year-round, across all schedules.</small>" +
         "<p>The dial shows this time zone. Sun, moon and prayer events follow the selected location.</p>",
     );
   else if (a === "settings") settings();

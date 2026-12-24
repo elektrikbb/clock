@@ -751,3 +751,74 @@ header:has(.pinCountdown) [data-do="rename"] {
     display: none;
   }
 }
+#headerPin {
+  display: block;
+  position: relative;
+}
+.pinCountdown {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 9px;
+  cursor: pointer;
+  font-weight: 600;
+  list-style: none;
+}
+.pinCountdown::-webkit-details-marker {
+  display: none;
+}
+.pinCountdown svg {
+  width: 16px;
+  height: 16px;
+}
+.pinMenu {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  width: min(370px, 90vw);
+  max-height: 65vh;
+  overflow: auto;
+  padding: 12px;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: 0 10px 36px #26375625;
+  z-index: 11;
+}
+.pinMenu button {
+  display: block;
+  text-align: left;
+  width: 100%;
+  border-bottom: 1px solid var(--line);
+  padding: 12px 8px;
+}
+.pinMenu b {
+  color: var(--blue);
+  font-size: 12px;
+}
+.pinMenu span {
+  display: block;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin-top: 5px;
+}
+@media (max-width: 970px) {
+  .pinCountdown span {
+    display: none;
+  }
+  .pinMenu {
+    position: fixed;
+    top: 60px;
+    left: 5vw;
+  }
+}
+@media (max-width: 500px) {
+  header:has(.pinCountdown) > svg,
+  .pinCountdown svg:last-child {
+    display: none;
+  }
+  .viewSwitch button {
+    padding: 7px;
+  }
+}
