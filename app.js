@@ -1,3 +1,4 @@
+import { CalculationMethod, Coordinates, Madhab, PrayerTimes } from "adhan";
 import "@fontsource-variable/inter/index.css";
 import "./style.css";
 import Sun from "suncalc";
@@ -256,15 +257,63 @@ for (const layer of s.rings) {
 }
 const rawDays = new Map(),
   windows = new Map();
+const habous = "Moroccan Habous";
+const methods = {
+  [habous]: null,
+  "Muslim World League": CalculationMethod.MuslimWorldLeague,
+  "Egyptian General Authority of Survey": CalculationMethod.Egyptian,
+  "University of Islamic Sciences, Karachi": CalculationMethod.Karachi,
+  "Umm al-Qura, Makkah": CalculationMethod.UmmAlQura,
+  "North America (ISNA)": CalculationMethod.NorthAmerica,
+  "Moonsighting Committee": CalculationMethod.MoonsightingCommittee,
+  Dubai: CalculationMethod.Dubai,
+  Kuwait: CalculationMethod.Kuwait,
+  Qatar: CalculationMethod.Qatar,
+  Singapore: CalculationMethod.Singapore,
+  Tehran: CalculationMethod.Tehran,
+  Turkey: CalculationMethod.Turkey,
+};
+const standardAsr = "Standard (one shadow length)";
+function prayerMethod() {
+  return s.method ?? habous;
+}
+function prayerTimesForDay(noon) {
+  const method = prayerMethod();
+  if (method === habous)
+    return timesFor(place, noon.toISOString().slice(0, 10)).times;
+  const params = methods[method]();
+  params.madhab =
+    s.asrMethod === "Hanafi (two shadow lengths)"
+      ? Madhab.Hanafi
+      : Madhab.Shafi;
+  // Adhan reads the host's calendar fields, even when displaying a different zone.
+  const date = new Date(
+    noon.getUTCFullYear(),
+    noon.getUTCMonth(),
+    noon.getUTCDate(),
+    12,
+  );
+  const times = new PrayerTimes(
+    new Coordinates(place.lat, place.lon),
+    date,
+    params,
+  );
+  return Object.fromEntries(
+    names.map((name) => {
+      const key = name.toLowerCase();
+      return [key, { instant: times[key] }];
+    }),
+  );
+}
 function rawDay(timestamp) {
-  const key = s.city + "|" + timestamp;
+  const key = JSON.stringify([s.city, timestamp, prayerMethod(), s.asrMethod]);
   if (!rawDays.has(key)) {
     if (rawDays.size >= 1200) rawDays.delete(rawDays.keys().next().value);
     const noon = new Date(timestamp);
     rawDays.set(key, {
       noon,
       solar: Sun.getTimes(noon, place.lat, place.lon),
-      times: timesFor(place, noon.toISOString().slice(0, 10)).times,
+      times: prayerTimesForDay(noon),
       crossings: new Map(),
     });
   }
@@ -295,6 +344,8 @@ function compute() {
     s.zone,
     s.days,
     s.rules,
+    prayerMethod(),
+    s.asrMethod,
     starts,
   ]);
   if (key === cached) return;
@@ -1235,7 +1286,9 @@ function render() {
           esc(moon) +
           " moon</small>",
       ) +
-      "<small>Habous method · Calculated prayers</small>";
+      "<small>" +
+      esc(prayerMethod()) +
+      " · Calculated prayers</small>";
   } else {
     let l = s.rings[edit],
       k = "rings." + edit + ".";
@@ -1393,7 +1446,19 @@ function modal(title, body) {
 function settings() {
   modal(
     "Forecast & prayer settings",
-    "<p>Calculated using the Moroccan Habous method. No live ministry feed. Check local times before relying on them.</p>" +
+    select(
+      "Calculation method",
+      "method",
+      prayerMethod(),
+      Object.keys(methods),
+    ) +
+      (prayerMethod() === habous
+        ? "<small>Calculated locally using the Moroccan Habous method. No live ministry feed.</small>"
+        : select("Asr calculation", "asrMethod", s.asrMethod ?? standardAsr, [
+            standardAsr,
+            "Hanafi (two shadow lengths)",
+          ])) +
+      "<p>The method sets the base times for today and all forecasts. Individual anchors and minute adjustments still apply. Check your local timetable.</p>" +
       field("Forecast days", "days", s.days, "number", 'min="1" max="365"') +
       "<p>Rules affect all prayer rings. Clock degrees rotate by 4 minutes per degree. Altitudes use the local horizon. If no crossing occurs, the calculated prayer is used.</p>" +
       s.rules
@@ -1512,6 +1577,16 @@ document.onchange = (e) => {
       o.paint = range(v).map((i) => o.paint[Math.floor((i * o.n) / v)]);
     o[last] = last === "type" ? el.selectedIndex : v;
   });
+  if (path === "method" || path === "asrMethod") {
+    const expanded = Array.from(
+      dialog.querySelectorAll("details"),
+      (d) => d.open,
+    );
+    settings();
+    dialog
+      .querySelectorAll("details")
+      .forEach((d, i) => (d.open = expanded[i]));
+  }
   if (path.startsWith("rules.") && last !== "base") {
     let j = +path.split(".")[1],
       p = days[1].prayers[j];
