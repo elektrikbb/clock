@@ -11,6 +11,10 @@ import {
   MapPin,
   ChevronDown,
   ChevronRight,
+  CalendarDays,
+  Clock,
+  ChevronLeft,
+  Pin,
   GripVertical,
   Eye,
   EyeOff,
@@ -44,6 +48,10 @@ const $ = (s) => document.querySelector(s),
         MapPin,
         ChevronDown,
         ChevronRight,
+        CalendarDays,
+        Clock,
+        ChevronLeft,
+        Pin,
         GripVertical,
         Eye,
         EyeOff,
@@ -979,6 +987,10 @@ function draw() {
   tick();
 }
 function tick() {
+  if (calendarOpen) {
+    if (calendarToday !== todayInZone()) renderCalendar();
+    return;
+  }
   let d = new Date();
   if (
     dateKey !== d.toLocaleDateString("sv-SE", { timeZone: "Africa/Casablanca" })
@@ -1205,6 +1217,159 @@ function locationName(p) {
     }[p.key] || p.name
   );
 }
+const calendar = $("#calendar");
+let calendarOpen = false,
+  calendarYear,
+  calendarToday,
+  selectedDate;
+const pins = JSON.parse(localStorage.orbitPins || "{}");
+const todayInZone = () =>
+  new Date().toLocaleDateString("sv-SE", { timeZone: s.zone });
+const longDate = (date) =>
+  new Date(date + "T12:00Z").toLocaleDateString("en-US", {
+    timeZone: "UTC",
+    dateStyle: "full",
+  });
+function renderCalendar() {
+  calendarToday = todayInZone();
+  calendarYear ??= Number(calendarToday.slice(0, 4));
+  const next = Object.keys(pins)
+    .sort()
+    .find((d) => d >= calendarToday);
+  const months = range(12)
+    .map((m) => {
+      const first = new Date(Date.UTC(calendarYear, m, 1));
+      const count = new Date(Date.UTC(calendarYear, m + 1, 0)).getUTCDate();
+      const month = first.toLocaleDateString("en-US", {
+        month: "long",
+        timeZone: "UTC",
+      });
+      const dates = range(count)
+        .map((i) => {
+          const date = calendarYear + "-" + pad(m + 1) + "-" + pad(i + 1);
+          const note = pins[date];
+          return (
+            '<button data-do="pin-' +
+            date +
+            '" aria-label="' +
+            longDate(date) +
+            (note ? ", pinned" : "") +
+            '" title="' +
+            esc(note || longDate(date)) +
+            '" ' +
+            (date === calendarToday ? 'aria-current="date"' : "") +
+            ' class="' +
+            (note ? "pinned" : "") +
+            '">' +
+            (i + 1) +
+            "</button>"
+          );
+        })
+        .join("");
+      return (
+        '<article id="month' +
+        m +
+        '"><h3>' +
+        month +
+        '</h3><div class="dates">' +
+        ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]
+          .map((d) => "<span>" + d + "</span>")
+          .join("") +
+        "<i></i>".repeat((first.getUTCDay() + 6) % 7) +
+        dates +
+        "</div></article>"
+      );
+    })
+    .join("");
+  calendar.innerHTML =
+    '<div class="yearView"><div class="row yearNav"><h2>' +
+    calendarYear +
+    "</h2>" +
+    btn("prevYear", "chevron-left", "", "box", "Previous year") +
+    btn("nextYear", "chevron-right", "", "box", "Next year") +
+    '<div class="grow"></div>' +
+    btn("thisYear", "", "Today", "box") +
+    "</div>" +
+    (next
+      ? btn(
+          "pin-" + next,
+          "pin",
+          "<div><b>Next pin · " +
+            (next === calendarToday ? "Today · " : "") +
+            longDate(next) +
+            "</b><div>" +
+            esc(pins[next]) +
+            "</div></div>",
+          "nextPin",
+          "Edit next pin",
+        )
+      : '<div class="nextPin row">' +
+        icon("pin") +
+        "<div><b>No upcoming pins</b><div>Select a day to add a note.</div></div></div>") +
+    '<div class="months">' +
+    months +
+    "</div></div>";
+  icons();
+}
+function editPin(date) {
+  selectedDate = date;
+  dialog.innerHTML =
+    row("<h3>" + longDate(date) + "</h3>", btn("close", "x")) +
+    '<label>Pin note<textarea id="pinNote" rows="5" placeholder="What do you want to remember?">' +
+    esc(pins[date] || "") +
+    '</textarea></label><div class="row">' +
+    (pins[date] ? btn("deletePin", "trash-2", "Delete") : "") +
+    '<div class="grow"></div>' +
+    btn("close", "", "Cancel") +
+    btn("savePin", "pin", "Save pin", "primary") +
+    "</div>";
+  icons();
+  dialog.showModal();
+  $("#pinNote").focus();
+}
+function calendarAction(action) {
+  if (action === "calendarToggle") {
+    calendarOpen = !calendarOpen;
+    document.body.classList.toggle("showCalendar", calendarOpen);
+    calendar.hidden = !calendarOpen;
+    render();
+    return true;
+  }
+  if (!calendarOpen) return false;
+  if (action.startsWith("pin-")) {
+    editPin(action.slice(4));
+    return true;
+  }
+  if (["prevYear", "nextYear", "thisYear"].includes(action)) {
+    calendarYear =
+      action === "thisYear"
+        ? Number(calendarToday.slice(0, 4))
+        : Math.min(
+            9999,
+            Math.max(1000, calendarYear + (action === "prevYear" ? -1 : 1)),
+          );
+    renderCalendar();
+    if (action === "thisYear")
+      $('[aria-current="date"]').scrollIntoView({ block: "center" });
+    return true;
+  }
+  if (action === "savePin" || action === "deletePin") {
+    const input = $("#pinNote");
+    if (action === "savePin") {
+      if (!input.value.trim()) {
+        input.focus();
+        input.placeholder = "Enter a note before saving";
+        return true;
+      }
+      pins[selectedDate] = input.value.trim();
+    } else delete pins[selectedDate];
+    localStorage.orbitPins = JSON.stringify(pins);
+    dialog.close();
+    renderCalendar();
+    return true;
+  }
+  return false;
+}
 function render() {
   draw();
   $("header").innerHTML =
@@ -1225,6 +1390,13 @@ function render() {
     btn("rename", "", esc(s.title) + icon("pencil"), "hide") +
     '<div class="grow"></div>' +
     btn(
+      "calendarToggle",
+      calendarOpen ? "clock" : "calendar-days",
+      '<span class="hide">' + (calendarOpen ? "Clock" : "Calendar") + "</span>",
+      "box",
+      calendarOpen ? "Back to clock" : "Calendar editor",
+    ) +
+    btn(
       "location",
       "map-pin",
       esc(locationName(place)) +
@@ -1243,6 +1415,7 @@ function render() {
     ) +
     btn("settings", "settings-2", "", "box", "Prayer settings") +
     btn("export", "download", '<span class="hide">Export</span>', "primary");
+  if (calendarOpen) renderCalendar();
   $("#zoom").innerHTML =
     btn("minus", "minus") +
     '<span id="zoomValue" title="Scroll to zoom · Middle-drag to pan">' +
@@ -1830,7 +2003,7 @@ face.oncontextmenu = face.onclick = (e) => {
 };
 document.onclick = (e) => {
   let a = e.target.closest("[data-do]")?.dataset.do;
-  if (!a) return;
+  if (!a || calendarAction(a)) return;
   let i = Number(a.match(/\d+/)?.[0]),
     l = s.rings[edit];
   if (/^(mute|larger|smaller|raise|lower)\d+$/.test(a)) {

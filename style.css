@@ -435,3 +435,129 @@ dialog::backdrop {
   color: var(--blue);
   font-size: 12px;
 }
+.showCalendar main,
+.showCalendar header [data-do="settings"],
+.showCalendar header [data-do="export"] {
+  display: none;
+}
+#calendar {
+  background: #f7f9fd;
+  height: calc(100dvh - 72px);
+  overflow: auto;
+}
+.yearView {
+  max-width: 1420px;
+  padding: 24px 3% 50px;
+  margin: auto;
+}
+.yearNav h2 {
+  margin: 0 12px 0 0;
+  font-size: 28px;
+  letter-spacing: -1px;
+}
+.nextPin {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  gap: 16px;
+  margin: 20px 0;
+  padding: 17px 20px;
+  text-align: left;
+  border: 1px solid #d4defd;
+  border-radius: 14px;
+  background: #edf2ff;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.nextPin b,
+.nextPin svg {
+  color: #3158ce;
+  font-size: 13px;
+}
+.nextPin div div {
+  white-space: pre-wrap;
+  font-size: 16px;
+  margin-top: 3px;
+}
+.months {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(275px, 100%), 1fr));
+  gap: 16px;
+}
+.months article {
+  padding: 18px 14px;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 15px;
+}
+.months h3 {
+  margin: 0 0 15px 9px;
+}
+.dates {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 3px;
+  text-align: center;
+}
+.dates span {
+  font-size: 11px;
+  font-weight: 600;
+  color: #728098;
+  margin-bottom: 6px;
+}
+.dates button {
+  position: relative;
+  padding: 0;
+  height: 34px;
+  font-size: 13px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.dates .pinned {
+  background: #fff2d7;
+  color: #834609;
+  font-weight: 700;
+}
+.dates .pinned:after {
+  content: "";
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #ee921a;
+  bottom: 2px;
+}
+.dates button[aria-current] {
+  background: var(--blue);
+  color: white;
+}
+.dates button:hover {
+  box-shadow: inset 0 0 0 2px #8eaafa;
+}
+#pinNote {
+  resize: vertical;
+  font: inherit;
+  font-size: 15px;
+  line-height: 1.5;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid #cbd3e2;
+}
+@media (max-width: 850px) {
+  #calendar {
+    height: calc(100dvh - 62px);
+  }
+}
+@media (max-width: 480px) {
+  header [data-do="location"] {
+    max-width: 110px;
+    overflow: hidden;
+  }
+  header > strong {
+    display: none;
+  }
+  .showCalendar [data-do="calendarToggle"] .hide {
+    display: inline;
+  }
+}
