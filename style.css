@@ -681,3 +681,73 @@ header:has(.pinCountdown) [data-do="rename"] {
     display: none;
   }
 }
+.schedulePicker {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.schedulePicker [data-do="rename"] {
+  display: flex !important;
+  min-width: 0;
+  max-width: 14vw;
+}
+.schedulePicker span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#scheduleMenu {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 10;
+  width: min(300px, 85vw);
+  background: white;
+  border: 1px solid var(--line);
+  padding: 12px;
+  box-shadow: 0 10px 36px #26375625;
+  border-radius: 14px;
+  max-height: 70vh;
+  overflow: auto;
+}
+#scheduleMenu .row button:first-child {
+  flex: 1;
+  min-width: 0;
+  justify-content: flex-start;
+}
+#scheduleMenu .selected {
+  background: #edf3ff;
+  color: var(--blue);
+}
+#scheduleMenu .add {
+  margin: 8px 0;
+}
+.usedDates {
+  max-height: 30vh;
+  overflow: auto;
+  background: #fff3e2;
+  padding: 12px;
+  border-radius: 8px;
+  line-height: 1.7;
+}
+@media (max-width: 1190px) {
+  header:has(.pinCountdown) .schedulePicker [data-do="rename"] span {
+    display: none;
+  }
+}
+@media (max-width: 970px) {
+  .schedulePicker [data-do="rename"] span,
+  header strong,
+  #headerPin {
+    display: none;
+  }
+}
+@media (max-width: 750px) {
+  #scheduleMenu {
+    left: -36px;
+  }
+  .schedulePicker [data-do="rename"] svg {
+    display: none;
+  }
+}

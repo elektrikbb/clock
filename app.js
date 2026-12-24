@@ -707,6 +707,9 @@ function forecastFor(layer) {
     ? windows.get(layer.startDate ?? dateKey)
     : [days[1]];
 }
+function minuteDistance(a, b) {
+  return Math.abs(mod(a - b + 720) - 720);
+}
 function forecastDates(layer, key) {
   const start = layer.startDate ?? dateKey;
   const end = new Date(Date.parse(start + "T12:00Z") + (s.days - 1) * 86400000)
@@ -814,22 +817,22 @@ function draw() {
     } else if (l.type === 2) {
       out += arc(0, 1440, r, w, "#edf0f6");
       names.forEach((_, j) => {
-        let values = forecast.map(
-          (d) =>
-            mod(d.prayers[j].m - today.prayers[j].m + 720) -
-            720 +
-            today.prayers[j].m,
-        );
-        out += arc(
-          Math.min(...values) - 2,
-          Math.max(...values) + 2,
-          r,
-          w,
-          color(j + 2),
-          'opacity=".45"',
-        );
-        for (let v of values)
-          out += arc(v - 2, v + 2, r, w, color(j + 2), 'opacity=".16"');
+        // Draw only observed times. A seasonal clock change can leave real gaps.
+        const tolerance = l.tolerance ?? 2;
+        for (const day of forecast) {
+          const v = day.prayers[j].m;
+          out +=
+            tolerance === 0
+              ? line(v, rad, rad + w, color(j + 2), 1)
+              : arc(
+                  v - tolerance,
+                  v + tolerance,
+                  r,
+                  w,
+                  color(j + 2),
+                  'opacity=".42"',
+                );
+        }
         out += line(today.prayers[j].m, rad, rad + w, color(j + 2), 3);
       });
     } else
@@ -1062,13 +1065,30 @@ function tick() {
         ];
       else
         names.forEach((_, j) => {
-          let ref = forecast[0].prayers[j].m,
-            a = forecast.map((d) => mod(d.prayers[j].m - ref + 720) - 720),
-            delta = mod(now - ref + 720) - 720;
-          if (Math.min(...a) - 2 <= delta && Math.max(...a) + 2 >= delta)
+          if (
+            forecast.some(
+              (day) =>
+                minuteDistance(now, day.prayers[j].m) <= (l.tolerance ?? 2),
+            )
+          )
             hits.push(j + 2);
         });
-      if (!hits.length) return null;
+      const d = decorations(l),
+        markers = [];
+      if (d.points.enabled || d.labels.enabled) {
+        const edge = geometry.find((g) => s.rings[g.i] === l).hi;
+        // Test the visible hand against the painted point at its actual radius.
+        const radius = d.points.enabled ? (6 * d.points.size) / 100 + 1 : 0.8;
+        const reach =
+          (Math.asin(Math.min(1, (radius + 1.3) / edge)) * 720) / Math.PI;
+        for (const { j, m } of forecast[0].prayers)
+          if (minuteDistance(t, m) <= reach || now === m)
+            markers.push({
+              fill: color(j + 2),
+              text: label(j + 2) + " " + fmt(m),
+            });
+      }
+      if (!hits.length && !markers.length) return null;
       const size = l.textSize ?? 13;
       const items =
         l.type === 0 && l.dayMode === "Advanced"
@@ -1080,6 +1100,13 @@ function tick() {
           : l.type === 1 && l.transition === "Hard mix" && hits.length === 2
             ? [{ fill: mixColor(l), text: "Day / night" }]
             : hits.map((p) => ({ fill: color(p), text: label(p) }));
+      for (const marker of markers) {
+        const duplicate = items.findIndex(
+          (item) => item.text === marker.text.slice(0, -6),
+        );
+        if (duplicate >= 0) items.splice(duplicate, 1);
+      }
+      items.unshift(...markers);
       if (!l.muted)
         for (const item of items) rows.push({ ...item, name: l.name, size });
       return { l, items, size };
@@ -1245,7 +1272,7 @@ function clockById(id) {
   return library.clocks[id]?.data ?? fallback;
 }
 function clockColor(id) {
-  return library.clocks[id]?.color ?? "#315ff5";
+  return clockById(id).scheduleColor ?? library.clocks[id]?.color ?? "#315ff5";
 }
 function storeLibrary() {
   localStorage.orbitCalendar = JSON.stringify(library);
@@ -1506,7 +1533,7 @@ function calendarAction(action) {
             "hsl(" +
             ((Object.keys(library.clocks).length * 137 + 165) % 360) +
             " 65% 42%)",
-          data: { ...structuredClone(s), title },
+          data: { ...structuredClone(s), title, scheduleColor: undefined },
         };
       }
       if (id) library.dates[selectedDate] = id;
@@ -1589,7 +1616,20 @@ function render() {
       )
       .join("") +
     '</svg><strong>Orbit</strong><i class="divider"></i>' +
-    btn("rename", "", esc(s.title) + icon("pencil"), "hide") +
+    '<div class="schedulePicker">' +
+    btn(
+      "rename",
+      "",
+      dot(clockColor(activeId)) +
+        "<span>" +
+        esc(s.title) +
+        "</span>" +
+        icon("pencil"),
+      "",
+      "Rename or recolor schedule",
+    ) +
+    btn("schedules", "chevron-down", "", "", "Schedules") +
+    '<div id="scheduleMenu" hidden></div></div>' +
     '<div id="headerPin">' +
     headerCountdown() +
     "</div>" +
@@ -1787,6 +1827,16 @@ function render() {
       field("Layer name", k + "name", l.name) +
       select("Fill", k + "type", types[l.type], types);
     if (l.type === 1 || l.type === 2) html += forecastDates(l, k);
+    if (l.type === 2)
+      html +=
+        field(
+          "Forecast tolerance (± minutes)",
+          k + "tolerance",
+          l.tolerance ?? 2,
+          "number",
+          'min="0" max="60" step="1"',
+        ) +
+        "<small>Each day adds a window around its adjusted prayer time. Darker areas overlap more often. Zero draws exact minute marks. The bold line marks the first day.</small>";
     if (l.type === 0) {
       html += select(
         "Day & night mode",
@@ -2070,7 +2120,7 @@ document.onchange = (e) => {
       ? Math.max(+el.min, Math.min(+el.max, +el.value))
       : el.value;
   if (last === "percent") el.value = v;
-  if (["days", "n"].includes(last)) v = Math.round(v);
+  if (["days", "n", "tolerance"].includes(last)) v = Math.round(v);
   change(() => {
     if (last === "n")
       o.paint = range(v).map((i) => o.paint[Math.floor((i * o.n) / v)]);
@@ -2228,9 +2278,156 @@ face.oncontextmenu = face.onclick = (e) => {
     panel.scrollTop = 0;
   }
 };
+function scheduleForm(create) {
+  const canvas = document.createElement("canvas").getContext("2d");
+  canvas.fillStyle = clockColor(activeId);
+  dialog.innerHTML =
+    row(
+      "<h3>" + (create ? "Add schedule" : "Edit schedule") + "</h3>",
+      btn("close", "x"),
+    ) +
+    '<label>Schedule name<input id="scheduleName" required maxlength="90" value="' +
+    (create ? "" : esc(s.title)) +
+    '"></label><label>Calendar color<input id="scheduleColor" type="color" value="' +
+    (create ? "#119d82" : canvas.fillStyle) +
+    '"></label>' +
+    (create
+      ? "<p>Start with an independent copy of the current schedule.</p>"
+      : "") +
+    btn(
+      create ? "createSchedule" : "saveSchedule",
+      "",
+      "Save schedule",
+      "primary",
+    );
+  icons();
+  dialog.showModal();
+  $("#scheduleName").select();
+}
+function assignmentRanges(id) {
+  const ranges = [];
+  for (const date of Object.keys(library.dates).sort()) {
+    if (library.dates[date] !== id) continue;
+    const previous = ranges.at(-1);
+    if (previous && dayOffset(previous.end, 1) === date) previous.end = date;
+    else ranges.push({ start: date, end: date });
+  }
+  return ranges.map(({ start, end }) =>
+    start === end ? start : start + " – " + end,
+  );
+}
+function scheduleAction(a) {
+  const menu = $("#scheduleMenu");
+  if (a === "schedules") {
+    menu.hidden = !menu.hidden;
+    if (!menu.hidden) {
+      menu.innerHTML =
+        "<small>Schedules</small>" +
+        clockList()
+          .map(
+            (id) =>
+              '<div class="row">' +
+              btn(
+                "switch-" + id,
+                "",
+                dot(clockColor(id)) +
+                  "<span>" +
+                  esc(clockById(id).title) +
+                  (id === "base" ? " · Default" : "") +
+                  "</span>",
+                id === activeId ? "selected" : "",
+                "Open schedule",
+              ) +
+              (id === "base"
+                ? ""
+                : btn(
+                    "removeSchedule-" + id,
+                    "trash-2",
+                    "",
+                    "",
+                    "Remove " + clockById(id).title,
+                  )) +
+              "</div>",
+          )
+          .join("") +
+        btn("addSchedule", "plus", "Add schedule", "add") +
+        btn("rename", "pencil", "Edit name & color");
+      icons();
+    }
+    return true;
+  }
+  menu.hidden = true;
+  if (!a) return false;
+  if (a.startsWith("switch-")) {
+    openClock(a.slice(7));
+    return true;
+  }
+  if (a === "addSchedule") {
+    scheduleForm(true);
+    return true;
+  }
+  if (a === "saveSchedule" || a === "createSchedule") {
+    const input = $("#scheduleName"),
+      title = input.value.trim(),
+      scheduleColor = $("#scheduleColor").value;
+    if (!title) {
+      input.focus();
+      return true;
+    }
+    dialog.close();
+    if (a === "saveSchedule")
+      change(() => Object.assign(s, { title, scheduleColor }));
+    else {
+      const id = "c" + Date.now();
+      library.clocks[id] = {
+        data: { ...structuredClone(s), title, scheduleColor },
+      };
+      storeLibrary();
+      openClock(id);
+    }
+    return true;
+  }
+  if (a.startsWith("removeSchedule-")) {
+    const id = a.split("-")[1],
+      ranges = assignmentRanges(id);
+    dialog.innerHTML =
+      row(
+        "<h3>Remove " + esc(clockById(id).title) + "?</h3>",
+        btn("close", "x"),
+      ) +
+      (ranges.length
+        ? '<p>This schedule is assigned to the following dates. They will return to the default schedule. Pins will stay in place.</p><div class="usedDates">' +
+          ranges.join("<br>") +
+          "</div>"
+        : "<p>This schedule is not assigned to any dates.</p>") +
+      '<p>Removal cannot be undone.</p><div class="row">' +
+      btn("close", "", "Cancel", "box") +
+      btn("confirmRemove-" + id, "trash-2", "Remove schedule", "primary") +
+      "</div>";
+    icons();
+    dialog.showModal();
+    return true;
+  }
+  if (a.startsWith("confirmRemove-")) {
+    const id = a.split("-")[1];
+    if (!library.clocks[id]) return true;
+    for (const date in library.dates)
+      if (library.dates[date] === id) delete library.dates[date];
+    delete library.clocks[id];
+    storeLibrary();
+    if (activeId === id) useClock();
+    dialog.close();
+    render();
+    return true;
+  }
+  return false;
+}
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") $("#scheduleMenu").hidden = true;
+});
 document.onclick = (e) => {
   let a = e.target.closest("[data-do]")?.dataset.do;
-  if (!a || calendarAction(a)) return;
+  if (scheduleAction(a) || !a || calendarAction(a)) return;
   let i = Number(a.match(/\d+/)?.[0]),
     l = s.rings[edit];
   if (/^(mute|larger|smaller|raise|lower)\d+$/.test(a)) {
@@ -2277,8 +2474,7 @@ document.onclick = (e) => {
         field("Overlay color", "gridColor", s.gridColor ?? "#182640", "color"),
     );
   else if (a === "close") dialog.close();
-  else if (a === "rename")
-    modal("Rename clock", field("Clock name", "title", s.title));
+  else if (a === "rename") scheduleForm(false);
   else if (a === "location")
     modal(
       "Location & time zone",
