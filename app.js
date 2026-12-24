@@ -277,6 +277,73 @@ const standardAsr = "Standard (one shadow length)";
 function prayerMethod() {
   return s.method ?? habous;
 }
+const angleMode = "Solar angle",
+  intervalMode = "Minutes after sunset";
+function defaultsForMethod() {
+  const preset =
+    prayerMethod() === habous
+      ? { fajrAngle: 19, ishaAngle: 17 }
+      : methods[prayerMethod()]();
+  return {
+    fajr: preset.fajrAngle,
+    maghrib: preset.maghribAngle || 0,
+    isha: preset.ishaAngle || 17,
+    interval: preset.ishaInterval || 90,
+    mode: preset.ishaInterval ? intervalMode : angleMode,
+  };
+}
+function customKeys() {
+  const defaults = defaultsForMethod(),
+    values = { ...defaults, ...s.angles };
+  const keys = ["fajr", "maghrib"];
+  if (
+    values.mode !== defaults.mode ||
+    (values.mode === intervalMode
+      ? values.interval !== defaults.interval
+      : values.isha !== defaults.isha)
+  )
+    keys.push("isha");
+  return keys.filter((k) => k === "isha" || values[k] !== defaults[k]);
+}
+function presetEditor() {
+  const values = { ...defaultsForMethod(), ...s.angles };
+  const angle = (title, key) =>
+    field(
+      title + " (°)",
+      "angles." + key,
+      values[key],
+      "number",
+      'min="0" max="30" step="any"',
+    );
+  return (
+    '<div class="angles">' +
+    row(
+      '<b id="presetState">' +
+        (customKeys().length ? "Custom settings" : "Preset defaults") +
+        "</b>",
+      btn("resetAngles", "undo-2", "Reset preset"),
+    ) +
+    "<small>Degrees below the horizon. Maghrib at 0 uses sunset.</small>" +
+    '<div class="row">' +
+    angle("Fajr", "fajr") +
+    angle("Maghrib", "maghrib") +
+    "</div>" +
+    select("Isha calculation", "angles.mode", values.mode, [
+      angleMode,
+      intervalMode,
+    ]) +
+    (values.mode === intervalMode
+      ? field(
+          "Isha after sunset (min)",
+          "angles.interval",
+          values.interval,
+          "number",
+          'min="1" max="360"',
+        )
+      : angle("Isha", "isha")) +
+    "<small>Changing presets loads new defaults. Edited angles use the sun’s position. Individual anchors override these settings.</small></div>"
+  );
+}
 function prayerTimesForDay(noon) {
   const method = prayerMethod();
   if (method === habous)
@@ -344,6 +411,7 @@ function compute() {
     s.zone,
     s.days,
     s.rules,
+    s.angles,
     prayerMethod(),
     s.asrMethod,
     starts,
@@ -369,10 +437,34 @@ function compute() {
   cached = key;
 }
 function adjustDay({ noon, solar, times, crossings }) {
+  const edited = customKeys();
   let prayers = s.rules.map(
     ({ base, value, offset, time, percent = 50 }, j) => {
       let d = times[names[j].toLowerCase()].instant,
         missing = false;
+      const key = names[j].toLowerCase();
+      if (
+        (base === "Prayer" || base === "Clock degrees") &&
+        edited.includes(key)
+      ) {
+        const values = { ...defaultsForMethod(), ...s.angles };
+        if (key === "isha" && values.mode === intervalMode)
+          d = new Date(+solar.sunset + values.interval * 60000);
+        else if (key === "maghrib" && values.maghrib === 0) d = solar.sunset;
+        else {
+          const id = key + values[key];
+          if (!crossings.has(id)) {
+            if (crossings.size >= 32) crossings.clear();
+            crossings.set(
+              id,
+              crossing(noon, "Sun", key === "fajr", -values[key]),
+            );
+          }
+          const event = crossings.get(id);
+          missing = !event;
+          if (event) d = event;
+        }
+      }
       if (base === "Daytime %" || base === "Nighttime %") {
         let { sunrise: start, sunset: end } = solar;
         if (base === "Nighttime %") {
@@ -1288,6 +1380,7 @@ function render() {
       ) +
       "<small>" +
       esc(prayerMethod()) +
+      (customKeys().length ? " · Custom" : "") +
       " · Calculated prayers</small>";
   } else {
     let l = s.rings[edit],
@@ -1447,18 +1540,19 @@ function settings() {
   modal(
     "Forecast & prayer settings",
     select(
-      "Calculation method",
+      "Calculation preset",
       "method",
       prayerMethod(),
       Object.keys(methods),
     ) +
+      presetEditor() +
       (prayerMethod() === habous
         ? "<small>Calculated locally using the Moroccan Habous method. No live ministry feed.</small>"
         : select("Asr calculation", "asrMethod", s.asrMethod ?? standardAsr, [
             standardAsr,
             "Hanafi (two shadow lengths)",
           ])) +
-      "<p>The method sets the base times for today and all forecasts. Individual anchors and minute adjustments still apply. Check your local timetable.</p>" +
+      "<p>Applies to today and all forecasts. Check your local timetable.</p>" +
       field("Forecast days", "days", s.days, "number", 'min="1" max="365"') +
       "<p>Rules affect all prayer rings. Clock degrees rotate by 4 minutes per degree. Altitudes use the local horizon. If no crossing occurs, the calculated prayer is used.</p>" +
       s.rules
@@ -1558,6 +1652,11 @@ document.onchange = (e) => {
     render();
     return;
   }
+  if (path.startsWith("angles.") && el.type === "number") {
+    const key = path.split(".")[1];
+    if (!el.value) el.value = defaultsForMethod()[key];
+    el.value = Math.max(+el.min, Math.min(+el.max, +el.value));
+  }
   if (path.endsWith(".percent") && !el.value.trim()) el.value = 50;
   if (!el.value.trim()) {
     render();
@@ -1575,9 +1674,26 @@ document.onchange = (e) => {
   change(() => {
     if (last === "n")
       o.paint = range(v).map((i) => o.paint[Math.floor((i * o.n) / v)]);
-    o[last] = last === "type" ? el.selectedIndex : v;
+    if (path === "method") delete s.angles;
+    if (path.startsWith("angles.")) (s.angles ??= {})[last] = v;
+    else o[last] = last === "type" ? el.selectedIndex : v;
   });
-  if (path === "method" || path === "asrMethod") {
+  if (path.startsWith("angles.") && last !== "mode") {
+    $("#presetState").textContent = customKeys().length
+      ? "Custom settings"
+      : "Preset defaults";
+    dialog.querySelectorAll("summary").forEach((el, j) => {
+      const p = days[1].prayers[j];
+      el.innerHTML =
+        dot(color(j + 2)) +
+        " " +
+        names[j] +
+        " " +
+        fmt(p.m) +
+        (p.missing ? " · No crossing" : "");
+    });
+  }
+  if (path === "method" || path === "asrMethod" || path === "angles.mode") {
     const expanded = Array.from(
       dialog.querySelectorAll("details"),
       (d) => d.open,
@@ -1738,6 +1854,11 @@ document.onclick = (e) => {
   }
   if (a === "rolling") {
     change(() => delete l.startDate);
+    return;
+  }
+  if (a === "resetAngles") {
+    change(() => delete s.angles);
+    settings();
     return;
   }
   if (a === "dial")

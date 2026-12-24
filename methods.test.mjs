@@ -47,6 +47,34 @@ try {
   await method.selectOption("Moroccan Habous");
   assert.deepEqual(await times(), original);
   assert.equal(await ring(2), base);
+  const control = (k) => p.locator('[data-key="angles.' + k + '"]');
+  const edit = async (k, v) => {
+    await control(k).fill(v);
+    await control(k).blur();
+  };
+  assert.equal(await control("fajr").inputValue(), "19");
+  assert.equal(await control("isha").inputValue(), "17");
+  await edit("fajr", "15.5");
+  await edit("maghrib", "4");
+  await edit("isha", "14");
+  const custom = await times();
+  for (let i of [0, 3, 4]) assert.notEqual(custom[i], original[i]);
+  assert.notEqual(await ring(2), base);
+  await p.reload();
+  await click("settings");
+  assert.deepEqual(await times(), custom);
+  await click("resetAngles");
+  assert.deepEqual(await times(), original);
+  await method.selectOption("Qatar");
+  assert.equal(await control("interval").inputValue(), "90");
+  const qatar = await times();
+  await edit("interval", "120");
+  assert.notEqual((await times())[4], qatar[4]);
+  await control("mode").selectOption("Solar angle");
+  assert.equal(await control("isha").inputValue(), "17");
+  await method.selectOption("Tehran");
+  assert.equal(await control("maghrib").inputValue(), "4.5");
+  assert.equal(await control("isha").inputValue(), "14");
   assert.deepEqual(errors, []);
 } finally {
   await b.close();

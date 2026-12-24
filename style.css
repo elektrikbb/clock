@@ -420,3 +420,18 @@ dialog::backdrop {
   width: 16px;
   margin: 0;
 }
+.angles {
+  background: #f5f7fc;
+  padding: 10px 14px 14px;
+  border-radius: 12px;
+  margin: 12px 0;
+}
+.angles label {
+  margin: 8px 0;
+  min-width: 0;
+  flex: 1;
+}
+.angles button {
+  color: var(--blue);
+  font-size: 12px;
+}
