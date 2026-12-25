@@ -30,6 +30,12 @@ try {
   const original = await next();
   assert.match(original, /Fajr/);
   const time = original.match(/\d\d:\d\d/)[0];
+  const point = () =>
+    p
+      .locator(".prayerPoint")
+      .first()
+      .evaluate((el) => el.parentElement.getAttribute("transform"));
+  const originalPoint = await point();
   await click("settings");
   await p.locator("summary").first().click();
   await p.fill('[data-key="rules.0.offset"]', "120");
@@ -42,7 +48,14 @@ try {
   await p.selectOption('[data-key="rules.0.base"]', "Sunset");
   await click("close");
   assert.equal(await next(), original);
+  assert.notEqual(await point(), originalPoint);
+  await click("edit4");
+  await p.selectOption('[data-key="rings.4.prayerTiming"]', "Unadjusted adhan");
+  assert.equal(await point(), originalPoint);
+  assert.ok((await p.textContent("#face")).includes("Fajr " + time));
   await setTime(time);
+  assert.match(await p.innerText('.active[data-layer="4"]'), /Fajr/);
+  assert.equal(await point(), originalPoint);
   assert.match(await next(), /Dhuhr/);
   await setTime("22:00");
   assert.match(await next(), /Fajr/);

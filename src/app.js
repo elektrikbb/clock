@@ -670,7 +670,13 @@ function decorations(l) {
   }
   return l.decorations;
 }
+function prayerMarkers(layer, day) {
+  return layer.prayerTiming === "Unadjusted adhan"
+    ? day.prayers.map(({ j, adhanAt }) => ({ j, m: minute(adhanAt) }))
+    : day.prayers;
+}
 function decorationEditor(l, k) {
+  const { points, labels } = decorations(l);
   return (
     "<h3>Decorations</h3><small>Enable any combination. Sizes are percentages.</small>" +
     Object.entries(decorations(l))
@@ -696,7 +702,15 @@ function decorationEditor(l, k) {
           "</div>"
         );
       })
-      .join("")
+      .join("") +
+    (points.enabled || labels.enabled
+      ? select(
+          "Prayer points & labels",
+          k + "prayerTiming",
+          l.prayerTiming ?? "Adjusted",
+          ["Adjusted", "Unadjusted adhan"],
+        )
+      : "")
   );
 }
 function scaled(html, scale) {
@@ -909,8 +923,9 @@ function draw() {
             ),
           )),
       );
+    const markers = prayerMarkers(l, today);
     if (labels.enabled)
-      today.prayers.forEach(({ m, j }, k) => {
+      markers.forEach(({ m, j }) => {
         let c = color(j + 2),
           [x, y] = point(m, outerRadius + 50 + 17 * badgeSize);
         x = Math.max(-outerRadius - 54, Math.min(outerRadius + 54, x));
@@ -953,7 +968,7 @@ function draw() {
           "</g>";
       });
     if (points.enabled)
-      for (const { m, j } of today.prayers)
+      for (const { m, j } of markers)
         decor += group(
           m,
           rad,
@@ -1105,7 +1120,7 @@ function tick() {
         const radius = d.points.enabled ? (6 * d.points.size) / 100 + 1 : 0.8;
         const reach =
           (Math.asin(Math.min(1, (radius + 1.3) / edge)) * 720) / Math.PI;
-        for (const { j, m } of forecast[0].prayers)
+        for (const { j, m } of prayerMarkers(l, forecast[0]))
           if (minuteDistance(t, m) <= reach || now === m)
             markers.push({
               fill: color(j + 2),
