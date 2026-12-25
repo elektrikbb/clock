@@ -1,3 +1,4 @@
+import { record } from "./test-storage.mjs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 const b = await chromium.launch({
@@ -43,7 +44,7 @@ try {
     await p.locator("[data-key=brush] option").allTextContents(),
     ["My task"],
   );
-  const state = () => p.evaluate(() => JSON.parse(localStorage.orbit1));
+  const state = () => record(p, "orbit1");
   await click("fill");
   await p.locator("[data-do=paint0]").click({ button: "right" });
   assert.equal((await state()).rings[3].paint[0], 7);
@@ -58,8 +59,8 @@ try {
   assert.ok((await state()).rings[3].paint.every((v) => v === 7));
   await click("undo");
   assert.equal((await state()).palette[8].name, "My task");
-  await p.evaluate(() => {
-    let s = JSON.parse(localStorage.orbit1);
+  {
+    let s = await record(p, "orbit1");
     delete s.paletteVersion;
     s.palette.splice(
       7,
@@ -88,8 +89,8 @@ try {
     for (const l of s.rings) l.paint = l.paint.map((v) => v + 7);
     s.rings[3].paint[0] = 7;
     s.rings[3].paint[6] = 8;
-    localStorage.orbit1 = JSON.stringify(s);
-  });
+    await record(p, "orbit1", s);
+  }
   await p.reload();
   await click("legend");
   assert.equal(await p.inputValue('[data-key="palette.9.name"]'), "Rest");

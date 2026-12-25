@@ -1,3 +1,4 @@
+import { record } from "./test-storage.mjs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 const b = await chromium.launch({
@@ -62,11 +63,11 @@ try {
   await click("rolling");
   await click("back");
   assert.notEqual(await ring(2), before[2]);
-  await p.evaluate(() => {
-    const data = JSON.parse(localStorage.orbit1);
+  {
+    const data = await record(p, "orbit1");
     data.rings[2].snapshot = { date: "2027-01-10", days: [] };
-    localStorage.orbit1 = JSON.stringify(data);
-  });
+    await record(p, "orbit1", data);
+  }
   await p.reload();
   assert.equal(await ring(2), before[2]);
   await click("location");

@@ -1,3 +1,4 @@
+import { openStorage } from "./storage.js";
 import { CalculationMethod, Coordinates, Madhab, PrayerTimes } from "adhan";
 import "@fontsource-variable/inter/index.css";
 import "./style.css";
@@ -122,7 +123,8 @@ function ring(name, type, w, n = 24, marks = "None") {
 const builtIns = ["Daylight", "Night", ...names, "Unplanned"],
   unplanned = builtIns.indexOf("Unplanned"),
   firstCustom = builtIns.length;
-let s = JSON.parse(localStorage.orbit1 || "null") || {
+const { data: stored, write } = await openStorage();
+let s = JSON.parse(stored.orbit1 || "null") || {
   paletteVersion: 2,
   title: "My schedule",
   zone: "Africa/Casablanca",
@@ -1273,16 +1275,14 @@ let calendarOpen = false,
   calendarYear,
   calendarToday,
   selectedDate;
-const pins = JSON.parse(localStorage.orbitPins || "{}");
+const pins = JSON.parse(stored.orbitPins || "{}");
 const todayInZone = () => wallDate(new Date());
 const longDate = (date) =>
   new Date(date + "T12:00Z").toLocaleDateString("en-US", {
     timeZone: "UTC",
     dateStyle: "full",
   });
-const library = JSON.parse(
-  localStorage.orbitCalendar || '{"clocks":{},"dates":{}}',
-);
+const library = JSON.parse(stored.orbitCalendar || '{"clocks":{},"dates":{}}');
 let fallback = s,
   activeId = "base",
   clockDay = todayInZone();
@@ -1299,7 +1299,7 @@ function clockColor(id) {
   return clockById(id).scheduleColor ?? library.clocks[id]?.color ?? "#315ff5";
 }
 function storeLibrary() {
-  localStorage.orbitCalendar = JSON.stringify(library);
+  write({ orbitCalendar: library });
 }
 function useClock(id) {
   clockDay = todayInZone();
@@ -1321,7 +1321,7 @@ function dayOffset(date, n) {
   return new Date(Date.parse(date) + 86400000 * n).toISOString().split("T")[0];
 }
 let pinsOpen = false;
-const tasks = JSON.parse(localStorage.orbitTasks || "{}");
+const tasks = JSON.parse(stored.orbitTasks || "{}");
 function taskSummary(date, compact = false) {
   const list = tasks[date] || [];
   if (!list.length) return "";
@@ -1398,7 +1398,7 @@ function renderPins() {
 function updateTasks(card, change) {
   const date = card.dataset.date;
   change((tasks[date] ??= []));
-  localStorage.orbitTasks = JSON.stringify(tasks);
+  write({ orbitTasks: tasks });
   card.querySelector(".progressText").innerHTML = taskSummary(date);
   card.querySelector(".tasks").innerHTML = taskRows(date);
   $("#headerPin").innerHTML = headerCountdown();
@@ -1773,10 +1773,14 @@ function calendarAction(action) {
       )
         return true;
       delete tasks[selectedDate];
-      localStorage.orbitTasks = JSON.stringify(tasks);
+
       delete pins[selectedDate];
     }
-    localStorage.orbitPins = JSON.stringify(pins);
+    write(
+      action === "deletePin"
+        ? { orbitPins: pins, orbitTasks: tasks }
+        : { orbitPins: pins },
+    );
     dialog.close();
     renderCalendar();
     return true;
@@ -2261,9 +2265,12 @@ function save() {
     fallback.zone = s.zone;
     fallback.hourAdjustment = s.hourAdjustment;
     fallback.city = s.city;
-    storeLibrary();
   }
-  localStorage.orbit1 = JSON.stringify(fallback);
+  write(
+    activeId === "base"
+      ? { orbit1: fallback }
+      : { orbitCalendar: library, orbit1: fallback },
+  );
   render();
 }
 function change(fn) {

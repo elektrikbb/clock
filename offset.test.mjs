@@ -1,3 +1,4 @@
+import { record } from "./test-storage.mjs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 const b = await chromium.launch({
@@ -33,14 +34,11 @@ try {
     assert.equal(await p.textContent("#center time"), time);
     assert.ok((await p.textContent("#center")).includes(date));
   }
-  await p.evaluate(
-    () =>
-      (localStorage.orbitPins = JSON.stringify({
-        "2028-01-01": "New Year",
-        "2027-01-09": "Past",
-        "2027-01-11": "Tomorrow",
-      })),
-  );
+  await record(p, "orbitPins", {
+    "2028-01-01": "New Year",
+    "2027-01-09": "Past",
+    "2027-01-11": "Tomorrow",
+  });
   await p.reload();
   await p.click(".pinCountdown");
   assert.deepEqual(await p.locator(".pinMenu button span").allTextContents(), [
