@@ -1,5 +1,5 @@
 import { readFileSync as read, writeFileSync } from "node:fs";
-let html = read("dist/dev.html", "utf8")
+let html = read("dist/index.html", "utf8")
   .replace(
     /<script .*?src="([^"]+)"><\/script>/,
     (_, src) =>

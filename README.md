@@ -2,8 +2,21 @@
 
 A customizable 24-hour schedule clock with editable rings, a color legend, daylight forecasts and prayer times. Settings are saved in the browser.
 
-Download and open Orbit.html for the standalone app. For development, run `npm ci` and `npm run dev`. Run `npm run build` to regenerate dist/ and Orbit.html.
+Open the [live clock](https://elektrikbb.github.io/clock/) or download [Orbit.html](Orbit.html) for standalone use.
 
 Prayer times default to the Moroccan Habous method through mihrab-methods. Forecast & prayer settings also offers Adhan calculation methods with standard or Hanafi Asr. They may differ from the official live timetable. SunCalc supplies solar and lunar positions and MoonCalc supplies the moon phase.
 
-GitHub Pages serves the standalone index.html from the root of main. Edit dev.html for layout changes. Run `npm run build` and commit both generated HTML files before pushing.
+## Repository layout
+
+- `src/` contains the HTML entry point, app logic, browser storage and styles.
+- `scripts/bundle.mjs` embeds the compiled JavaScript, CSS and fonts in both standalone files.
+- `tests/` contains the Playwright browser tests and IndexedDB test helper.
+- `dist/` holds temporary Vite output and is ignored by Git.
+
+## Development
+
+Use Node.js 22 or newer. Run `npm ci` and then `npm run dev` from the repository root. Edit `src/index.html` for layout changes.
+
+Run `npm run build` followed by `npm test` to check the generated app. The tests expect Chromium at `/usr/bin/chromium` and do not require a running dev server.
+
+GitHub Pages serves the generated `index.html` from the root of `main`. Commit both root HTML files when the build changes them so the published site and the standalone download stay in sync.

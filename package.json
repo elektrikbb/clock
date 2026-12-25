@@ -12,6 +12,7 @@
   },
   "scripts": {
     "dev": "vite --host 0.0.0.0",
-    "build": "vite build && node bundle.mjs"
+    "build": "vite build && node scripts/bundle.mjs",
+    "test": "node --test --test-concurrency=2 \"tests/*.test.mjs\""
   }
 }
