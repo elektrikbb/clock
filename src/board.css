@@ -152,3 +152,24 @@
     padding: 3px !important;
   }
 }
+.deleteNote {
+  cursor: auto;
+}
+.deleteNote h2 {
+  font-size: 18px;
+  margin: 0;
+}
+.deleteNote p {
+  color: #576580;
+  margin: 10px 0 22px;
+}
+.deleteNote .row {
+  justify-content: flex-end;
+}
+.deleteNote button {
+  padding: 10px 16px;
+}
+.deleteNote button[value="delete"] {
+  background: #c43542;
+  color: white;
+}

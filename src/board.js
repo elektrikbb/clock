@@ -52,6 +52,11 @@ export function createBoard(saved, write, supportsBlobs) {
   function position(n, el) {
     el.style.transform = `translate(${n.x}px,${n.y}px)`;
   }
+  const prompt = document.createElement("dialog");
+  prompt.className = "deleteNote";
+  prompt.setAttribute("aria-labelledby", "deleteNoteTitle");
+  prompt.innerHTML = `<form method="dialog"><h2 id="deleteNoteTitle">Delete this note?</h2><p>This will remove it from your whiteboard.</p><div class="row"><button value="cancel" autofocus>Cancel</button><button value="delete">Delete note</button></div></form>`;
+  board.append(prompt);
   function card(n) {
     const el = document.createElement("div");
     el.className = "sticky";
@@ -70,7 +75,14 @@ export function createBoard(saved, write, supportsBlobs) {
       text.placeholder = "Add a caption…";
     }
     el.querySelector("button").onclick = () => {
-      if ((n.text || n.image) && !confirm("Delete this note?")) return;
+      if (!n.text && !n.image) return remove();
+      prompt.returnValue = "";
+      prompt.onclose = () => {
+        if (prompt.returnValue === "delete") remove();
+      };
+      prompt.showModal();
+    };
+    function remove() {
       notes.splice(notes.indexOf(n), 1);
       cards.delete(n);
       if (n.image instanceof Blob)
@@ -78,7 +90,7 @@ export function createBoard(saved, write, supportsBlobs) {
       el.remove();
       shade();
       save();
-    };
+    }
     text.oninput = () => {
       n.text = text.value;
       resize(text);
@@ -158,11 +170,21 @@ export function createBoard(saved, write, supportsBlobs) {
   board.ondblclick = (e) => {
     if (e.target === board) create(e.offsetX, e.offsetY);
   };
+  // Some browsers dispatch selection paste just after the middle button is released.
+  let blockUntil = 0;
+  const suppressPaste = () => drag?.panning || performance.now() < blockUntil;
+  document.addEventListener("keydown", () => {
+    blockUntil = 0;
+  });
+  board.onauxclick = (e) => {
+    if (e.button === 1 && suppressPaste()) e.preventDefault();
+  };
   board.onpointerdown = (e) => {
+    blockUntil = 0;
     if (
       !e.isPrimary ||
       e.button > 1 ||
-      e.target.closest("button,.boardBar") ||
+      e.target.closest("button,.boardBar,dialog") ||
       (!e.button && e.target.matches("textarea"))
     )
       return;
@@ -176,6 +198,7 @@ export function createBoard(saved, write, supportsBlobs) {
       paper.append(el);
     }
     drag = {
+      middle: e.button === 1,
       n,
       el,
       dx: e.clientX,
@@ -188,6 +211,10 @@ export function createBoard(saved, write, supportsBlobs) {
   board.onpointermove = (e) => {
     if (!drag || !board.hasPointerCapture(e.pointerId)) return;
     const { n, el, dx, dy, ox, oy } = drag;
+    if (drag.middle && !drag.panning) {
+      if (Math.hypot(e.clientX - dx, e.clientY - dy) < 4) return;
+      drag.panning = true;
+    }
     if (n) {
       n.x = ox + (e.clientX - dx) / z;
       n.y = oy + (e.clientY - dy) / z;
@@ -197,6 +224,12 @@ export function createBoard(saved, write, supportsBlobs) {
       x = ox + e.clientX - dx;
       y = oy + e.clientY - dy;
       view();
+    }
+  };
+  board.onpointerup = (e) => {
+    if (e.button === 1 && drag?.panning) {
+      e.preventDefault();
+      blockUntil = performance.now() + 350;
     }
   };
   board.onlostpointercapture = () => {
@@ -218,6 +251,10 @@ export function createBoard(saved, write, supportsBlobs) {
   };
   document.addEventListener("paste", (e) => {
     if (!board.offsetWidth || document.querySelector("dialog[open]")) return;
+    if (suppressPaste()) {
+      e.preventDefault();
+      return;
+    }
     const images = [...e.clipboardData.files].filter((f) =>
       f.type.startsWith("image/"),
     );

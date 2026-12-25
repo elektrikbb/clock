@@ -43,6 +43,32 @@ try {
   await p.mouse.down({ button: "middle" });
   await p.mouse.move(150, 150, { steps: 4 });
   await p.mouse.up({ button: "middle" });
+  const selectionPaste = () =>
+    p.evaluate(() => {
+      const data = new DataTransfer();
+      data.setData("text/plain", "Selection");
+      return document.body.dispatchEvent(
+        new ClipboardEvent("paste", {
+          clipboardData: data,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    });
+  assert.equal(await selectionPaste(), false);
+  assert.equal(await p.locator(".sticky").count(), 2);
+  await p.mouse.click(150, 150, { button: "middle" });
+  await selectionPaste();
+  assert.equal(await p.locator(".sticky").count(), 3);
+  const remove = p.locator(".noteGrip button").last();
+  await remove.click();
+  await p.keyboard.press("Escape");
+  assert.equal(await p.locator(".sticky").count(), 3);
+  await remove.click();
+  await p.click(".deleteNote [value=delete]");
+  await p.waitForFunction(
+    () => document.querySelectorAll(".sticky").length === 2,
+  );
   await p.mouse.wheel(0, -100);
   await p.waitForFunction(
     () => document.querySelector(".boardBar output").value !== "100%",
