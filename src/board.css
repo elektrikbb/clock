@@ -1,0 +1,154 @@
+.board {
+  height: 100%;
+  position: relative;
+  overflow: clip;
+  touch-action: none;
+  cursor: grab;
+  background: radial-gradient(circle, #cbd5e3 1px, transparent 1.3px) #f7f9fc;
+  isolation: isolate;
+}
+.board:active {
+  cursor: grabbing;
+}
+.paper,
+.extent,
+.sticky {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+}
+.extent {
+  pointer-events: none;
+  background: #7199df1c;
+  border: 1.5px dashed #9ab6df;
+  border-radius: 25px;
+}
+.boardHint,
+.boardBar {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  text-align: center;
+}
+.boardHint {
+  top: 32%;
+  width: 95%;
+  color: #556885;
+  line-height: 1.9;
+  pointer-events: none;
+}
+.boardHint h2 {
+  margin: 0;
+  color: #243754;
+}
+.boardBar {
+  bottom: 20px;
+  display: flex;
+  align-items: center;
+  padding: 6px;
+  background: white;
+  border-radius: 16px;
+  box-shadow: 0 6px 24px #293d6726;
+  cursor: default;
+  gap: 3px;
+  white-space: nowrap;
+}
+.boardBar output {
+  min-width: 46px;
+  font-size: 13px;
+}
+.boardBar button.primary {
+  background: #315ff5;
+  color: white;
+}
+.sticky {
+  width: 240px;
+  border-radius: 5px;
+  box-shadow:
+    0 5px 12px #25345321,
+    0 1px 2px #25345314;
+  overflow: hidden;
+}
+.noteGrip {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  background: #53430009;
+  height: 34px;
+}
+.noteGrip i {
+  position: absolute;
+  left: 50%;
+  margin-left: -15px;
+  width: 30px;
+  height: 6px;
+  border-block: 2px solid #17213640;
+  pointer-events: none;
+}
+.sticky img {
+  display: block;
+  width: 100%;
+  max-height: 420px;
+  object-fit: contain;
+}
+.sticky textarea {
+  display: block;
+  resize: none;
+  border: 0;
+  margin: 0;
+  overflow: hidden;
+  width: 100%;
+  background: transparent;
+  min-height: 134px;
+  color: #202a3b;
+  font:
+    16px/1.5 "Inter Variable",
+    sans-serif;
+  padding: 12px 16px;
+  outline-offset: -3px;
+}
+.sticky img + textarea {
+  min-height: 48px;
+}
+@media (max-width: 1250px) {
+  header .viewSwitch span {
+    display: none;
+  }
+}
+@media (max-width: 1100px) {
+  header .viewSwitch button {
+    padding: 6px;
+  }
+}
+@media (max-width: 560px) {
+  header > svg {
+    display: none;
+  }
+  header .viewSwitch button {
+    padding: 5px;
+  }
+}
+@media (max-width: 1550px) {
+  header .viewSwitch button {
+    padding-inline: 8px;
+  }
+  header:has(.pinCountdown) [data-do="rename"] {
+    display: none;
+  }
+}
+@media (max-width: 1250px) {
+  header .viewSwitch [data-do="boardView"] span {
+    display: inline;
+  }
+}
+@media (max-width: 970px) {
+  header .viewSwitch [data-do="boardView"] span {
+    display: none;
+  }
+}
+@media (max-width: 370px) {
+  header .viewSwitch button {
+    padding: 3px !important;
+  }
+}

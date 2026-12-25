@@ -1,0 +1,66 @@
+import { chromium } from "playwright";
+import assert from "node:assert/strict";
+const b = await chromium.launch({
+  executablePath: "/usr/bin/chromium",
+  args: ["--no-sandbox"],
+});
+try {
+  const p = await b.newPage();
+  p.setDefaultTimeout(2500);
+  p.on("pageerror", console.error);
+  await p.route("http://localhost/clock/", (r) =>
+    r.fulfill({ path: "index.html", contentType: "text/html" }),
+  );
+  await p.clock.setFixedTime(new Date("2027-01-10T23:30:00Z"));
+  await p.goto("http://localhost/clock/");
+  const click = (a) =>
+    p
+      .locator('[data-do="' + a + '"]')
+      .first()
+      .click();
+  await click("boardView");
+  await p.click(".boardBar .primary");
+  await p.fill(".sticky textarea", "Plan");
+  const start = await p.locator(".noteGrip").boundingBox();
+  await p.mouse.move(start.x + 60, start.y + 14);
+  await p.mouse.down();
+  await p.mouse.move(start.x - 220, start.y - 70, { steps: 5 });
+  await p.mouse.up();
+  assert.ok((await p.locator(".noteGrip").boundingBox()).x < start.x - 200);
+  await p.evaluate(async () => {
+    const dt = new DataTransfer();
+    const blob = await new Promise((resolve) =>
+      document.createElement("canvas").toBlob(resolve),
+    );
+    dt.items.add(new File([blob], "note.png", { type: "image/png" }));
+    document.body.dispatchEvent(
+      new ClipboardEvent("paste", { clipboardData: dt, bubbles: true }),
+    );
+  });
+  await p.waitForSelector(".sticky img");
+  assert.ok((await p.locator(".extent").boundingBox()).width > 500);
+  await p.mouse.move(100, 150);
+  await p.mouse.down({ button: "middle" });
+  await p.mouse.move(150, 150, { steps: 4 });
+  await p.mouse.up({ button: "middle" });
+  await p.mouse.wheel(0, -100);
+  await p.waitForFunction(
+    () => document.querySelector(".boardBar output").value !== "100%",
+  );
+  await p.reload();
+  await click("boardView");
+  await p.waitForFunction(
+    () => document.querySelector(".sticky img")?.naturalWidth > 0,
+  );
+  assert.equal(
+    await p.locator(".sticky textarea").first().inputValue(),
+    "Plan",
+  );
+  assert.ok((await p.locator(".extent").boundingBox()).width > 500);
+  await click("pinsView");
+  await click("boardView");
+  await p.click('[title="Fit all notes"]');
+  await click("clockView");
+} finally {
+  await b.close();
+}

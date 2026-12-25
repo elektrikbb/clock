@@ -1,4 +1,10 @@
-const keys = ["orbit1", "orbitCalendar", "orbitPins", "orbitTasks"];
+const keys = [
+  "orbit1",
+  "orbitCalendar",
+  "orbitPins",
+  "orbitTasks",
+  "orbitBoard",
+];
 function notice(message) {
   let el = document.getElementById("storageNotice");
   if (!el) {
@@ -99,7 +105,10 @@ export async function openStorage() {
       tx.onabort = failed;
       try {
         for (const [key, value] of Object.entries(values))
-          tx.objectStore("data").put(JSON.stringify(value), key);
+          tx.objectStore("data").put(
+            key === "orbitBoard" ? value : JSON.stringify(value),
+            key,
+          );
       } catch {
         tx.abort();
         failed();
@@ -108,5 +117,5 @@ export async function openStorage() {
       failed();
     }
   }
-  return { data, write };
+  return { data, write, supportsBlobs: !!db };
 }

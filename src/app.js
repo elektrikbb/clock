@@ -1,3 +1,4 @@
+import { createBoard } from "./board.js";
 import { openStorage } from "./storage.js";
 import { CalculationMethod, Coordinates, Madhab, PrayerTimes } from "adhan";
 import "@fontsource-variable/inter/index.css";
@@ -15,6 +16,7 @@ import {
   CalendarDays,
   Clock,
   ChevronLeft,
+  StickyNote,
   Pin,
   GripVertical,
   Eye,
@@ -52,6 +54,7 @@ const $ = (s) => document.querySelector(s),
         CalendarDays,
         Clock,
         ChevronLeft,
+        StickyNote,
         Pin,
         GripVertical,
         Eye,
@@ -123,7 +126,7 @@ function ring(name, type, w, n = 24, marks = "None") {
 const builtIns = ["Daylight", "Night", ...names, "Unplanned"],
   unplanned = builtIns.indexOf("Unplanned"),
   firstCustom = builtIns.length;
-const { data: stored, write } = await openStorage();
+const { data: stored, write, supportsBlobs } = await openStorage();
 let s = JSON.parse(stored.orbit1 || "null") || {
   paletteVersion: 2,
   title: "My schedule",
@@ -1320,7 +1323,9 @@ function useClock(id) {
 function dayOffset(date, n) {
   return new Date(Date.parse(date) + 86400000 * n).toISOString().split("T")[0];
 }
-let pinsOpen = false;
+let pinsOpen = false,
+  boardOpen = false;
+const mountBoard = createBoard(stored.orbitBoard, write, supportsBlobs);
 const tasks = JSON.parse(stored.orbitTasks || "{}");
 function taskSummary(date, compact = false) {
   const list = tasks[date] || [];
@@ -1513,6 +1518,7 @@ function clockTools(date) {
 }
 function openClock(id) {
   useClock(id);
+  boardOpen = false;
   pinsOpen = false;
   calendarOpen = false;
   document.body.classList.remove("showCalendar");
@@ -1523,6 +1529,7 @@ useClock();
 function renderCalendar() {
   calendarToday = todayInZone();
   if ($("#headerPin")) $("#headerPin").innerHTML = headerCountdown();
+  if (boardOpen) return mountBoard(calendar);
   if (pinsOpen) return renderPins();
   calendarYear ??= Number(calendarToday.slice(0, 4));
   const next = Object.keys(pins)
@@ -1674,8 +1681,13 @@ function calendarAction(action) {
     if (date.value && date.reportValidity()) editPin(date.value);
     return true;
   }
-  if (action === "calendarToggle" || action === "pinsView") {
-    if (!calendarOpen || pinsOpen !== (action === "pinsView")) {
+  if (["calendarToggle", "pinsView", "boardView"].includes(action)) {
+    if (
+      !calendarOpen ||
+      pinsOpen !== (action === "pinsView") ||
+      boardOpen !== (action === "boardView")
+    ) {
+      boardOpen = action === "boardView";
       pinsOpen = action === "pinsView";
       calendar.scrollTop = 0;
       calendarOpen = true;
@@ -1834,7 +1846,7 @@ function render() {
       "calendarToggle",
       "calendar-days",
       "<span>Calendar</span>",
-      calendarOpen && !pinsOpen ? "selected" : "",
+      calendarOpen && !pinsOpen && !boardOpen ? "selected" : "",
       "Calendar editor",
     ) +
     btn(
@@ -1843,6 +1855,13 @@ function render() {
       "<span>Pins</span>",
       pinsOpen ? "selected" : "",
       "Pins",
+    ) +
+    btn(
+      "boardView",
+      "sticky-note",
+      "<span>Whiteboard</span>",
+      boardOpen ? "selected" : "",
+      "Whiteboard",
     ) +
     "</nav>" +
     btn(

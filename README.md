@@ -20,3 +20,9 @@ Use Node.js 22 or newer. Run `npm ci` and then `npm run dev` from the repository
 Run `npm run build` followed by `npm test` to check the generated app. The tests expect Chromium at `/usr/bin/chromium` and do not require a running dev server.
 
 GitHub Pages serves the generated `index.html` from the root of `main`. Commit both root HTML files when the build changes them so the published site and the standalone download stay in sync.
+
+## Whiteboard
+
+Double-click the canvas or choose **+ Note** to write. Paste an image or use **Image** to add a picture with an optional caption. Drag a note by its top strip. Drag empty space or middle-drag to pan. Scroll to zoom around the pointer or use the zoom buttons. **Fit** frames the shaded region containing all notes.
+
+The whiteboard is shared across schedules in the same browser profile. Notes and images are stored locally in IndexedDB.
