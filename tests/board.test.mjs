@@ -38,7 +38,7 @@ try {
     );
   });
   await p.waitForSelector(".sticky img");
-  assert.ok((await p.locator(".extent").boundingBox()).width > 500);
+  assert.equal(await p.locator(".extent").count(), 0);
   await p.mouse.move(100, 150);
   await p.mouse.down({ button: "middle" });
   await p.mouse.move(150, 150, { steps: 4 });
@@ -82,10 +82,19 @@ try {
     await p.locator(".sticky textarea").first().inputValue(),
     "Plan",
   );
-  assert.ok((await p.locator(".extent").boundingBox()).width > 500);
   await click("pinsView");
   await click("boardView");
   await p.click('[title="Fit all notes"]');
+  const area = await p.locator(".board").boundingBox();
+  for (const note of await p.locator(".sticky").all()) {
+    const rect = await note.boundingBox();
+    assert.ok(
+      rect.x >= area.x &&
+        rect.y >= area.y &&
+        rect.x + rect.width <= area.x + area.width &&
+        rect.y + rect.height <= area.y + area.height,
+    );
+  }
   await click("clockView");
 } finally {
   await b.close();

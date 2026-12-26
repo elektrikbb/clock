@@ -4,17 +4,15 @@ export function createBoard(saved, write, supportsBlobs) {
   const notes = (typeof saved === "string" ? JSON.parse(saved) : saved) ?? [];
   const board = document.createElement("div");
   board.className = "board";
-  board.innerHTML = `<div class="paper"><div class="extent"></div></div>
+  board.innerHTML = `<div class="paper"></div>
 <div class="boardHint"><h2>Your whiteboard</h2>Double-click to write or paste an image<br>Drag the canvas to pan · Scroll to zoom</div>
 <div class="boardBar"><button class="primary">+ Note</button><button title="Add image">Image</button><input type="file" hidden accept="image/*"><button title="Zoom out">−</button><output></output><button title="Zoom in">+</button><button title="Fit all notes">Fit</button></div>`;
-  const [paper, hint, bar] = board.children,
-    extent = paper.firstChild;
+  const [paper, hint, bar] = board.children;
   const [add, upload, minus, plus, fit] = bar.querySelectorAll("button");
   const file = bar.querySelector("input");
   let x = 0,
     y = 0,
     z = 1,
-    bounds,
     drag;
   const cards = new Map();
   const save = () => write({ orbitBoard: notes });
@@ -24,30 +22,16 @@ export function createBoard(saved, write, supportsBlobs) {
     board.style.backgroundSize = 24 * z + "px " + 24 * z + "px";
     bar.querySelector("output").value = Math.round(z * 100) + "%";
   }
-  function shade() {
-    hint.hidden = !!notes.length;
-    extent.hidden = !notes.length;
-    if (!notes.length) {
-      bounds = null;
-      return;
-    }
-    let l = Infinity,
-      t = Infinity,
-      r = -Infinity,
-      b = -Infinity;
+  function noteBounds() {
+    if (!notes.length) return null;
+    ((t = Infinity), (r = -Infinity), (b = -Infinity));
     for (const [n, el] of cards) {
       l = Math.min(l, n.x - 42);
       t = Math.min(t, n.y - 42);
       r = Math.max(r, n.x + el.offsetWidth + 42);
       b = Math.max(b, n.y + el.offsetHeight + 42);
     }
-    bounds = { l, t, w: r - l, h: b - t };
-    Object.assign(extent.style, {
-      left: l + "px",
-      top: t + "px",
-      width: r - l + "px",
-      height: b - t + "px",
-    });
+    return { l, t, w: r - l, h: b - t };
   }
   function position(n, el) {
     el.style.transform = `translate(${n.x}px,${n.y}px)`;
@@ -70,7 +54,6 @@ export function createBoard(saved, write, supportsBlobs) {
         n.image instanceof Blob ? URL.createObjectURL(n.image) : n.image;
       img.alt = "Pasted image";
       img.draggable = false;
-      img.onload = shade;
       el.insertBefore(img, text);
       text.placeholder = "Add a caption…";
     }
@@ -88,13 +71,12 @@ export function createBoard(saved, write, supportsBlobs) {
       if (n.image instanceof Blob)
         URL.revokeObjectURL(el.querySelector("img").src);
       el.remove();
-      shade();
+      hint.hidden = !!notes.length;
       save();
     }
     text.oninput = () => {
       n.text = text.value;
       resize(text);
-      shade();
       save();
     };
     cards.set(n, el);
@@ -128,7 +110,7 @@ export function createBoard(saved, write, supportsBlobs) {
     }
     notes.push(n);
     const input = card(n);
-    shade();
+    hint.hidden = true;
     save();
     if (!image) input.focus({ preventScroll: true });
   }
@@ -144,6 +126,7 @@ export function createBoard(saved, write, supportsBlobs) {
     view();
   }
   fit.onclick = () => {
+    const bounds = noteBounds();
     if (bounds) {
       const { l, t, w, h } = bounds;
       z = Math.min(1, board.clientWidth / w, (board.clientHeight - 80) / h);
@@ -219,7 +202,6 @@ export function createBoard(saved, write, supportsBlobs) {
       n.x = ox + (e.clientX - dx) / z;
       n.y = oy + (e.clientY - dy) / z;
       position(n, el);
-      shade();
     } else {
       x = ox + e.clientX - dx;
       y = oy + e.clientY - dy;
@@ -275,11 +257,10 @@ export function createBoard(saved, write, supportsBlobs) {
     if (first) {
       notes.forEach(card);
       first = false;
-      shade();
+      hint.hidden = !!notes.length;
       fit.onclick();
     } else {
       for (const el of cards.values()) resize(el.lastChild);
-      shade();
       view();
     }
   };

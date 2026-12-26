@@ -11,18 +11,11 @@
   cursor: grabbing;
 }
 .paper,
-.extent,
 .sticky {
   position: absolute;
   left: 0;
   top: 0;
   transform-origin: 0 0;
-}
-.extent {
-  pointer-events: none;
-  background: #7199df1c;
-  border: 1.5px dashed #9ab6df;
-  border-radius: 25px;
 }
 .boardHint,
 .boardBar {
