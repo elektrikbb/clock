@@ -30,6 +30,16 @@ try {
     Math.abs((380 - moved.x) / moved.width - (380 - zoomed.x) / zoomed.width) <
       0.0001,
   );
+  const point = await p.locator("#face").evaluate((svg) => {
+    const { x, y } = new DOMPoint(-244, 10).matrixTransform(svg.getScreenCTM());
+    return { x, y };
+  });
+  await p.mouse.move(point.x, point.y);
+  assert.match(
+    await p.innerText("#segmentTip"),
+    /Hourly schedule · 17:00 – 18:00/,
+  );
+  await p.mouse.move(380, 340);
   await p.mouse.wheel(0, 120);
   await p.waitForFunction(
     () => document.querySelector("#zoomValue").textContent === "100%",

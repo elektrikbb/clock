@@ -1857,6 +1857,7 @@ function calendarAction(action) {
   return false;
 }
 function render() {
+  hideSegment();
   draw();
   $("header").innerHTML =
     '<svg width="36" height="36" viewBox="-20 -20 40 40">' +
@@ -2532,14 +2533,62 @@ panel.oncontextmenu = (e) => {
     () => (s.rings[edit].paint[Number(button.dataset.do.slice(5))] = unplanned),
   );
 };
-face.oncontextmenu = face.onclick = (e) => {
+const tip = document.createElement("div");
+tip.id = "segmentTip";
+tip.hidden = true;
+tip.setAttribute("role", "tooltip");
+tip.innerHTML = "<b></b><div></div>";
+document.body.append(tip);
+function hideSegment() {
+  tip.hidden = true;
+}
+function ringAt(e) {
   let pt = new DOMPoint(e.clientX, e.clientY).matrixTransform(
       face.getScreenCTM().inverse(),
     ),
     r = Math.hypot(pt.x, pt.y),
     g = geometry.find((g) => r >= g.lo && r <= g.hi);
   if (!g) return;
-  let l = s.rings[g.i];
+  const l = s.rings[g.i];
+  const segment = Math.floor(
+    (mod((Math.atan2(pt.x, -pt.y) * 720) / Math.PI) * l.n) / 1440,
+  );
+  return { g, l, segment };
+}
+face.addEventListener("pointermove", (e) => {
+  if (e.pointerType === "touch" || e.buttons || pan) return hideSegment();
+  const hit = ringAt(e);
+  if (hit?.l.type !== 3) return hideSegment();
+  const { l, segment } = hit;
+  const entry = s.palette[l.paint[segment]];
+  tip.firstChild.textContent = entry.name;
+  tip.lastChild.textContent =
+    l.name +
+    " · " +
+    fmt((segment * 1440) / l.n) +
+    " – " +
+    fmt(((segment + 1) * 1440) / l.n);
+  tip.style.borderLeftColor = entry.color;
+  tip.hidden = false;
+  tip.style.left =
+    Math.max(6, Math.min(e.clientX + 15, innerWidth - tip.offsetWidth - 6)) +
+    "px";
+  tip.style.top =
+    Math.max(
+      6,
+      e.clientY + tip.offsetHeight + 18 > innerHeight
+        ? e.clientY - tip.offsetHeight - 12
+        : e.clientY + 15,
+    ) + "px";
+});
+face.addEventListener("pointerleave", hideSegment);
+viewport.addEventListener("pointerdown", hideSegment);
+viewport.addEventListener("wheel", hideSegment);
+window.addEventListener("blur", hideSegment);
+face.oncontextmenu = face.onclick = (e) => {
+  const hit = ringAt(e);
+  if (!hit) return;
+  const { g, l, segment } = hit;
   const clear = e.type === "contextmenu";
   if (clear && l.type !== 3) return;
   if (clear) e.preventDefault();
@@ -2550,9 +2599,6 @@ face.oncontextmenu = face.onclick = (e) => {
       panel.scrollTop = 0;
       return;
     }
-    const segment = Math.floor(
-      (mod((Math.atan2(pt.x, -pt.y) * 720) / Math.PI) * l.n) / 1440,
-    );
     change(() => (l.paint[segment] = clear ? unplanned : brush));
   } else {
     tab = 0;

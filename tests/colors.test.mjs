@@ -52,6 +52,15 @@ try {
     let { x, y } = new DOMPoint(244, 0).matrixTransform(svg.getScreenCTM());
     return { x, y };
   });
+  await p.mouse.move(pt.x, pt.y);
+  const tip = p.locator("#segmentTip");
+  assert.ok(await tip.isVisible());
+  assert.match(
+    await tip.innerText(),
+    /My task[\s\S]*Hourly schedule · 0[56]:00/,
+  );
+  await p.mouse.move(1, 1);
+  assert.ok(await tip.isHidden());
   await p.mouse.click(pt.x, pt.y, { button: "right" });
   assert.equal((await state()).rings[3].paint.filter((v) => v === 7).length, 2);
   await click("legend");
