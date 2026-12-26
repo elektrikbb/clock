@@ -47,6 +47,26 @@ try {
   assert.ok(await p.locator(".taskRow input").last().isChecked());
   await p.locator(".taskRow input").first().check();
   assert.match(await p.textContent(".pinCountdown"), /2\/2 done.*All complete/);
+  const title = p.locator(".taskText").first();
+  await title.dblclick();
+  await p.fill(".taskEditor", "Reserve room");
+  await p.press(".taskEditor", "Enter");
+  await title.dblclick();
+  await p.fill(".taskEditor", "Cancel me");
+  await p.press(".taskEditor", "Escape");
+  assert.equal(await title.innerText(), "Reserve room");
+  await p.locator(".taskRow input").first().uncheck();
+  await title.dblclick();
+  await p.fill(".taskEditor", "Reserve suite");
+  await p.locator(".taskEditor").blur();
+  await p.reload();
+  assert.match(await p.textContent(".pinCountdown"), /Reserve suite/);
+  await click("pinsView");
+  assert.deepEqual(await p.locator(".taskText").allTextContents(), [
+    "Reserve suite",
+    "Pack",
+  ]);
+  assert.ok(await p.locator(".taskRow input").last().isChecked());
   await click("calendarToggle");
   await p.waitForSelector(".dates");
 } finally {

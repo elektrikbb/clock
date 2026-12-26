@@ -1352,7 +1352,7 @@ function taskRows(date) {
   return (tasks[date] || [])
     .map(
       (t, i) =>
-        `<div class="taskRow"><button class="taskGrip" data-move="${i}" title="Drag or use arrow keys to reorder" aria-label="Move task ${i + 1} up or down">⠿</button><label><input type="checkbox" data-index="${i}" ${t.done ? "checked" : ""}><span>${esc(t.text)}</span></label><button data-remove="${i}" aria-label="Remove task">×</button></div>`,
+        `<div class="taskRow"><button class="taskGrip" data-move="${i}" title="Drag or use arrow keys to reorder" aria-label="Move task ${i + 1} up or down">⠿</button><input type="checkbox" aria-label="${esc(t.text)}" data-index="${i}" ${t.done ? "checked" : ""}><span class="taskText" tabindex="0" title="Double-click or press Enter to edit">${esc(t.text)}</span><button data-remove="${i}" aria-label="Remove task">×</button></div>`,
     )
     .join("");
 }
@@ -1415,14 +1415,49 @@ function renderPins() {
    .join("")}
  ${past.length ? "<h3>Past pins</h3>" + past.map(card).join("") : ""}</div>`;
 }
-function updateTasks(card, change) {
+function updateTasks(card, change, refreshRows = true) {
   const date = card.dataset.date;
   change((tasks[date] ??= []));
   write({ orbitTasks: tasks });
   card.querySelector(".progressText").innerHTML = taskSummary(date);
-  card.querySelector(".tasks").innerHTML = taskRows(date);
+  if (refreshRows) card.querySelector(".tasks").innerHTML = taskRows(date);
   $("#headerPin").innerHTML = headerCountdown();
 }
+function editTask(span) {
+  const card = span.closest(".taskCard"),
+    box = span.previousElementSibling;
+  const editor = document.createElement("input");
+  editor.className = "taskEditor";
+  editor.setAttribute("aria-label", "Edit task");
+  editor.value = span.textContent;
+  span.replaceWith(editor);
+  editor.onkeydown = (e) => {
+    if (e.isComposing || !["Enter", "Escape"].includes(e.key)) return;
+    e.preventDefault();
+    if (e.key === "Escape") editor.value = span.textContent;
+    editor.blur();
+    span.focus();
+  };
+  editor.onblur = () => {
+    const text = editor.value.trim();
+    editor.replaceWith(span);
+    if (!text || text === span.textContent) return;
+    span.textContent = text;
+    box.setAttribute("aria-label", text);
+    // Keep neighboring controls mounted so a click that saves the edit still reaches them.
+    updateTasks(card, (list) => (list[box.dataset.index].text = text), false);
+  };
+  editor.select();
+}
+calendar.addEventListener("dblclick", (e) => {
+  if (e.target.matches(".taskText")) editTask(e.target);
+});
+calendar.addEventListener("keydown", (e) => {
+  if (e.target.matches(".taskText") && e.key === "Enter") {
+    e.preventDefault();
+    editTask(e.target);
+  }
+});
 calendar.addEventListener("submit", (e) => {
   if (!e.target.matches(".taskForm")) return;
   e.preventDefault();
