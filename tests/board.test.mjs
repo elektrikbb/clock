@@ -7,7 +7,8 @@ const b = await chromium.launch({
 try {
   const p = await b.newPage();
   p.setDefaultTimeout(2500);
-  p.on("pageerror", console.error);
+  const errors = [];
+  p.on("pageerror", (e) => errors.push(e.message));
   await p.route("http://localhost/clock/", (r) =>
     r.fulfill({ path: "index.html", contentType: "text/html" }),
   );
@@ -96,6 +97,7 @@ try {
     );
   }
   await click("clockView");
+  assert.deepEqual(errors, []);
 } finally {
   await b.close();
 }

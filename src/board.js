@@ -24,7 +24,10 @@ export function createBoard(saved, write, supportsBlobs) {
   }
   function noteBounds() {
     if (!notes.length) return null;
-    ((t = Infinity), (r = -Infinity), (b = -Infinity));
+    let l = Infinity,
+      t = Infinity,
+      r = -Infinity,
+      b = -Infinity;
     for (const [n, el] of cards) {
       l = Math.min(l, n.x - 42);
       t = Math.min(t, n.y - 42);
