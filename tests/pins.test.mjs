@@ -22,9 +22,11 @@ try {
   await click("newPin");
   await p.fill("#pinNote", "Trip");
   await click("savePin");
+  assert.equal(await p.locator(".pinCountdown svg:visible").count(), 2);
   for (const task of ["Book hotel", "Pack"]) {
     await p.fill(".taskForm input", task);
     await p.click(".taskForm button");
+    assert.equal(await p.locator(".pinCountdown svg:visible").count(), 2);
   }
   assert.match(await p.textContent(".pinCountdown"), /Book hotel/);
   const grips = p.locator(".taskGrip");

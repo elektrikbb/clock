@@ -43,8 +43,9 @@ const $ = (s) => document.querySelector(s),
   face = $("#face"),
   panel = $("aside"),
   dialog = $("dialog"),
-  icons = () =>
+  icons = (root = document) =>
     createIcons({
+      root,
       icons: {
         Layers,
         Palette,
@@ -1421,7 +1422,7 @@ function updateTasks(card, change, refreshRows = true) {
   write({ orbitTasks: tasks });
   card.querySelector(".progressText").innerHTML = taskSummary(date);
   if (refreshRows) card.querySelector(".tasks").innerHTML = taskRows(date);
-  $("#headerPin").innerHTML = headerCountdown();
+  refreshCountdown();
 }
 function editTask(span) {
   const card = span.closest(".taskCard"),
@@ -1486,6 +1487,12 @@ calendar.addEventListener("click", (e) => {
       list.splice(+el.dataset.remove, 1),
     );
 });
+function refreshCountdown() {
+  const header = $("#headerPin");
+  if (!header) return;
+  header.innerHTML = headerCountdown();
+  icons(header);
+}
 function headerCountdown() {
   const today = todayInZone();
   const upcoming = Object.keys(pins)
@@ -1578,7 +1585,7 @@ function openClock(id) {
 useClock();
 function renderCalendar() {
   calendarToday = todayInZone();
-  if ($("#headerPin")) $("#headerPin").innerHTML = headerCountdown();
+  refreshCountdown();
   if (boardOpen) return mountBoard(calendar);
   if (pinsOpen) return renderPins();
   calendarYear ??= Number(calendarToday.slice(0, 4));
