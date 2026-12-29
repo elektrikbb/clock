@@ -1068,8 +1068,9 @@ function tick() {
         ),
       )
       .join("");
+  const compact = s.center === "Advanced compact";
   $("#center").innerHTML =
-    s.center === "None" || s.center === "Active now"
+    s.center === "None" || s.center === "Active now" || compact
       ? ""
       : '<div class="live">LIVE</div><time>' +
         fmt(now) +
@@ -1206,12 +1207,43 @@ function tick() {
       $("#active").dataset.content = active;
     }
   }
-  if (s.center === "Active now") {
-    const step = Math.min(30, 138 / Math.max(1, rows.length)),
-      top = (-step * rows.length) / 2;
+  if (s.center === "Active now" || compact) {
+    const step = Math.min(
+        compact ? 24 : 30,
+        (compact ? 92 : 138) / Math.max(1, rows.length),
+      ),
+      top = (compact ? 4 : 0) - (step * rows.length) / 2;
+    let footer = "";
+    if (compact && next) {
+      const seconds = Math.ceil((next.adhanAt - d) / 1000);
+      const left = [
+        Math.floor(seconds / 3600),
+        Math.floor(seconds / 60) % 60,
+        seconds % 60,
+      ]
+        .map(pad)
+        .join(":");
+      footer =
+        '<g id="compactNext"><rect x="-81" y="55" width="162" height="24" rx="12" fill="#edf3ff"/>' +
+        '<circle cx="-68" cy="67" r="4" fill="' +
+        color(next.j + 2) +
+        '"/>' +
+        txt(
+          "Next · " + names[next.j] + " " + fmt(minute(next.adhanAt)),
+          12,
+          "#273c67",
+          67,
+        ).replace("text-anchor", 'x="5" text-anchor') +
+        txt("in " + left, 14, "#315ff5", 92) +
+        "</g>";
+    }
 
     $("#activeCenter").innerHTML =
-      txt("Active now", 17, "#315ff5", top - 15) +
+      (compact
+        ? '<g style="font-variant-numeric:tabular-nums">' +
+          txt(fmt(now) + ":" + pad(d.getSeconds()), 29, "#172136", -83) +
+          txt("Active now", 13, "#315ff5", -55)
+        : txt("Active now", 17, "#315ff5", top - 15)) +
       (rows.length
         ? rows
             .map(({ fill, text, name, size }, i) => {
@@ -1226,22 +1258,35 @@ function tick() {
                 '</title><g transform="translate(-88 0)">' +
                 circle(Math.min(5, step * 0.26), fill) +
                 "</g>" +
-                txt(text, size * Math.min(1, step / 26)).replace(
+                txt(
+                  text,
+                  size * Math.min(1, step / (compact ? 21 : 26)),
+                ).replace(
                   'text-anchor="middle"',
                   'text-anchor="start" x="-77"',
                 ) +
                 txt(
                   esc(name),
-                  (size - 2) * Math.min(1, step / 26),
+                  (size - 2) * Math.min(1, step / (compact ? 21 : 26)),
                   "#60708a",
                 ).replace('text-anchor="middle"', 'text-anchor="end" x="92"') +
                 "</g>"
               );
             })
             .join("")
-        : txt("No active layers", 13, "#60708a", 14));
-    for (const node of document.querySelectorAll("#activeCenter text[x]")) {
-      const limit = node.getAttribute("x") === "-77" ? 65 : 97;
+        : txt("No active layers", 13, "#60708a", compact ? 4 : 14)) +
+      (compact ? footer + "</g>" : "");
+    for (const node of document.querySelectorAll(
+      '#activeCenter text[x="-77"], #activeCenter text[x="92"]',
+    )) {
+      const limit =
+        node.getAttribute("x") === "-77"
+          ? compact
+            ? 76
+            : 65
+          : compact
+            ? 87
+            : 97;
       const original = node.textContent;
       let n = Math.min(40, original.length);
       while (n > 0 && node.getComputedTextLength() > limit)
@@ -2020,6 +2065,7 @@ function render() {
       select("Center circle", "center", s.center ?? "Default clock", [
         "Default clock",
         "Active now",
+        "Advanced compact",
         "None",
       ]) +
       btn("dial", "sliders-horizontal", "Outer scale & overlay", "box") +
@@ -2878,7 +2924,9 @@ document.onclick = (e) => {
       )
       .replace(
         /<\/svg>$/,
-        (s.center === "Active now" || s.center === "None"
+        (s.center === "Active now" ||
+        s.center === "Advanced compact" ||
+        s.center === "None"
           ? ""
           : txt(fmt(now), 56) + txt(esc(s.title), 16, "#63718a", 43)) +
           "</svg>",
