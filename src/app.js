@@ -2307,7 +2307,7 @@ function modal(title, body) {
 }
 function settings() {
   modal(
-    "Forecast, prayer & chime settings",
+    "Clock settings",
     select(
       "Calculation preset",
       "method",
@@ -2387,7 +2387,7 @@ function settings() {
         })
         .join(""),
   );
-  dialog.querySelector("h3").parentElement.after(chime.panel);
+  dialog.firstElementChild.after(chime.panel);
 }
 function save() {
   if (activeId === "base") fallback = s;

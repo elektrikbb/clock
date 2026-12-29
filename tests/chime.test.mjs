@@ -41,6 +41,17 @@ try {
   await p.reload();
   await click("settings");
   assert.ok(await p.isChecked("#chimes input[type=checkbox]"));
+  await p.setViewportSize({ width: 360, height: 800 });
+  const heading = await p.locator("dialog[open] > .row").first().boundingBox();
+  const panel = await p.locator("#chimes").boundingBox();
+  assert.ok(panel.y >= heading.y + heading.height);
+  assert.equal(
+    await p
+      .locator("#chimes")
+      .evaluate((el) => el.scrollWidth <= el.clientWidth),
+    true,
+  );
+  await p.setViewportSize({ width: 1280, height: 720 });
   await p.evaluate(() => {
     window.starts = 0;
     const play = HTMLMediaElement.prototype.play;

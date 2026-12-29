@@ -956,24 +956,74 @@ header:has(.pinCountdown) [data-do="rename"] {
   margin-top: 4px;
 }
 #chimes {
-  background: #f3f6fc;
+  background: #f4f7fc;
   border-radius: 12px;
   padding: 14px;
-  margin: 10px 0;
-  overflow-wrap: anywhere;
+  margin: 12px 0 20px;
+}
+#chimes [hidden] {
+  display: none;
+}
+.chimeHeading,
+.chimeActions,
+.chimeTimes,
+#chimes label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.chimeHeading,
+.chimeTimes {
+  justify-content: space-between;
 }
 #chimes h3,
-#chimes p {
-  margin: 0 0 6px;
+#chimes label {
+  margin: 0;
 }
-#chimes input[type="file"] {
-  width: 100%;
+#chimes label {
+  cursor: pointer;
+}
+.chimeTimes {
   font-size: 12px;
+  color: #465b81;
+  font-variant-numeric: tabular-nums;
+  margin: 10px 0 14px;
 }
-#chimes .row {
-  margin: 6px 0;
+#chimes small {
+  display: block;
+  overflow-wrap: anywhere;
+  color: #40506e;
+}
+.chimeActions {
+  margin-top: 8px;
+}
+.chimeActions .box,
+.chimeActions button {
+  position: relative;
+  font-size: 13px;
+  padding: 8px 12px;
+}
+.chimeActions label {
+  color: var(--blue);
+}
+.chimeActions input {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.chimeActions label:focus-within {
+  outline: 2px solid var(--blue);
+}
+.chimeActions button:last-child {
+  color: #b43c44;
+  margin-left: auto;
 }
 #chimes p {
   font-size: 12px;
-  margin: 6px 0 0;
+  line-height: 1.5;
+  color: #586986;
+  margin: 10px 0 0;
 }

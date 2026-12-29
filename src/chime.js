@@ -6,22 +6,27 @@ export function createChime(saved, write, supportsBlobs) {
   let lastMinute = Math.floor(Date.now() / 60000);
   const panel = document.createElement("div");
   panel.id = "chimes";
-  panel.innerHTML = `<h3>Quarter-hour chime</h3>
- <small>:00 × 4 · :15 × 1 · :30 × 2 · :45 × 3</small>
- <label>Choose a short audio clip<input type="file" accept="audio/*"></label>
- <div class="row"><label class="row"><input type="checkbox">Enabled</label><button class="box">Test</button><button>Remove</button></div>
- <small role="status"></small><p>Applies to all schedules. Keep Orbit open and allow audio playback.</p>`;
-  const [file, enabled] = panel.querySelectorAll("input");
+  panel.innerHTML = `<div class="chimeHeading"><h3>Quarter-hour chime</h3>
+  <label><input type="checkbox">Enabled</label></div>
+  <div class="chimeTimes"><span>:00 × 4</span><span>:15 × 1</span><span>:30 × 2</span><span>:45 × 3</span></div>
+  <small role="status"></small>
+  <div class="chimeActions"><label class="box"><span>Choose audio</span><input type="file" accept="audio/*"></label><button class="box">Test</button><button>Remove</button></div>
+  <p>Keep Orbit open and allow audio. One clip plays across all schedules.</p>`;
+  const [enabled, file] = panel.querySelectorAll("input");
   const [test, remove] = panel.querySelectorAll("button");
   const status = panel.querySelector("small[role]");
   file.disabled = !supportsBlobs;
   function refresh(message) {
+    enabled.parentElement.hidden = test.hidden = remove.hidden = !sound;
+    file.previousElementSibling.textContent = sound ? "Change" : "Choose audio";
     enabled.checked = !!sound?.enabled;
     enabled.disabled = test.disabled = remove.disabled = !sound;
     status.textContent =
       message ??
       sound?.file.name ??
-      (supportsBlobs ? "No audio chosen" : "Audio storage requires IndexedDB.");
+      (supportsBlobs
+        ? "Choose a short clip to get started."
+        : "Audio storage requires IndexedDB.");
   }
   function stop() {
     clearTimeout(timer);
