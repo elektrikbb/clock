@@ -1,3 +1,4 @@
+import { createChime } from "./chime.js";
 import { createBoard } from "./board.js";
 import { openStorage } from "./storage.js";
 import { CalculationMethod, Coordinates, Madhab, PrayerTimes } from "adhan";
@@ -128,6 +129,7 @@ const builtIns = ["Daylight", "Night", ...names, "Unplanned"],
   unplanned = builtIns.indexOf("Unplanned"),
   firstCustom = builtIns.length;
 const { data: stored, write, supportsBlobs } = await openStorage();
+const chime = createChime(stored.orbitChime, write, supportsBlobs);
 let s = JSON.parse(stored.orbit1 || "null") || {
   paletteVersion: 2,
   title: "My schedule",
@@ -1940,7 +1942,7 @@ function render() {
         icon("chevron-down"),
       "box",
     ) +
-    btn("settings", "settings-2", "", "box", "Prayer settings") +
+    btn("settings", "settings-2", "", "box", "Prayer and chime settings") +
     btn("export", "download", '<span class="hide">Export</span>', "primary");
   if (calendarOpen) renderCalendar();
   $("#zoom").innerHTML =
@@ -2236,7 +2238,12 @@ function render() {
         field("Stroke", k + "stroke", l.stroke, "color"),
       ) +
       decorationEditor(l, k) +
-      btn("settings", "settings-2", "Forecast & prayer settings", "box") +
+      btn(
+        "settings",
+        "settings-2",
+        "Forecast, prayer & chime settings",
+        "box",
+      ) +
       "<hr>" +
       btn("remove", "trash-2", "Remove layer");
   }
@@ -2254,7 +2261,7 @@ function modal(title, body) {
 }
 function settings() {
   modal(
-    "Forecast & prayer settings",
+    "Forecast, prayer & chime settings",
     select(
       "Calculation preset",
       "method",
@@ -2334,6 +2341,7 @@ function settings() {
         })
         .join(""),
   );
+  dialog.querySelector("h3").parentElement.after(chime.panel);
 }
 function save() {
   if (activeId === "base") fallback = s;
@@ -2947,4 +2955,8 @@ document.onclick = (e) => {
   }
 };
 render();
-setInterval(tick, 1000);
+setInterval(() => {
+  tick();
+  const date = new Date();
+  chime.tick(date, minute(date));
+}, 1000);

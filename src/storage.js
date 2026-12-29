@@ -4,6 +4,7 @@ const keys = [
   "orbitPins",
   "orbitTasks",
   "orbitBoard",
+  "orbitChime",
 ];
 function notice(message) {
   let el = document.getElementById("storageNotice");
@@ -106,7 +107,9 @@ export async function openStorage() {
       try {
         for (const [key, value] of Object.entries(values))
           tx.objectStore("data").put(
-            key === "orbitBoard" ? value : JSON.stringify(value),
+            key === "orbitBoard" || key === "orbitChime"
+              ? value
+              : JSON.stringify(value),
             key,
           );
       } catch {

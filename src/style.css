@@ -955,3 +955,25 @@ header:has(.pinCountdown) [data-do="rename"] {
   color: #dce4f6;
   margin-top: 4px;
 }
+#chimes {
+  background: #f3f6fc;
+  border-radius: 12px;
+  padding: 14px;
+  margin: 10px 0;
+  overflow-wrap: anywhere;
+}
+#chimes h3,
+#chimes p {
+  margin: 0 0 6px;
+}
+#chimes input[type="file"] {
+  width: 100%;
+  font-size: 12px;
+}
+#chimes .row {
+  margin: 6px 0;
+}
+#chimes p {
+  font-size: 12px;
+  margin: 6px 0 0;
+}
