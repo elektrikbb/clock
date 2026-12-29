@@ -29,7 +29,7 @@ try {
   await click("pin-2027-01-12");
   await p.fill("#pinNote", "Dentist");
   await click("savePin");
-  assert.match(await p.innerText("#headerPin"), /2 days left/);
+  assert.equal(await p.innerText(".pinCountdown"), "2 days");
   await click("pin-2027-01-10");
   await p.selectOption("#assignment", "new");
   await p.fill("#clockName", "Holiday");

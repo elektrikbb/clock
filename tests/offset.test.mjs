@@ -38,13 +38,29 @@ try {
     "2028-01-01": "New Year",
     "2027-01-09": "Past",
     "2027-01-11": "Tomorrow",
+    "2027-01-15": "Five",
+    "2027-01-17": "Seven",
+    "2027-01-18": "Eight",
+    "2027-01-24": "Fourteen",
+    "2027-01-26": "Sixteen",
   });
   await p.reload();
   await p.click(".pinCountdown");
   assert.deepEqual(await p.locator(".pinMenu button span").allTextContents(), [
     "Tomorrow",
+    "Five",
+    "Seven",
+    "Eight",
+    "Fourteen",
+    "Sixteen",
     "New Year",
   ]);
+  assert.deepEqual(
+    (await p.locator(".pinMenu button b").allTextContents())
+      .slice(0, 6)
+      .map((t) => t.split(" · ")[0]),
+    ["1 day", "5 days", "1 week", "1 week 1 day", "2 weeks", "2 weeks 2 days"],
+  );
   await click("jump-2028-01-01");
   assert.equal(await p.inputValue("#pinNote"), "New Year");
 } finally {

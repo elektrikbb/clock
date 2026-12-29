@@ -1583,7 +1583,15 @@ function headerCountdown() {
 }
 function countdown(date, today = calendarToday) {
   const n = (Date.parse(date) - Date.parse(today)) / 86400000;
-  return n === 0 ? "Today" : n === 1 ? "1 day left" : n + " days left";
+  if (!n) return "Today";
+  const weeks = Math.floor(n / 7),
+    days = n % 7;
+  return [
+    weeks && (weeks === 1 ? "1 week" : weeks + " weeks"),
+    days && (days === 1 ? "1 day" : days + " days"),
+  ]
+    .filter(Boolean)
+    .join(" ");
 }
 function clockList() {
   return ["base", ...Object.keys(library.clocks)];
