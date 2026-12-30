@@ -5,8 +5,8 @@ export function createBoard(saved, write, supportsBlobs) {
   const board = document.createElement("div");
   board.className = "board";
   board.innerHTML = `<div class="paper"></div>
-<div class="boardHint"><h2>Your whiteboard</h2>Double-click to write or paste an image<br>Drag the canvas to pan · Scroll to zoom</div>
-<div class="boardBar"><button class="primary">+ Note</button><button title="Add image">Image</button><input type="file" hidden accept="image/*"><button title="Zoom out">−</button><output></output><button title="Zoom in">+</button><button title="Fit all notes">Fit</button></div>`;
+<div class="boardHint"><h2>Your whiteboard</h2>Double-click to write or paste an image or video<br>Drag the canvas to pan · Scroll to zoom</div>
+<div class="boardBar"><button class="primary">+ Note</button><button title="Add image or video">Media</button><input type="file" hidden accept="image/*,video/*"><button title="Zoom out">−</button><output></output><button title="Zoom in">+</button><button title="Fit all notes">Fit</button></div>`;
   const [paper, hint, bar] = board.children;
   const [add, upload, minus, plus, fit] = bar.querySelectorAll("button");
   const file = bar.querySelector("input");
@@ -52,7 +52,19 @@ export function createBoard(saved, write, supportsBlobs) {
     const text = el.lastChild;
     text.value = n.text;
     if (n.image) {
-      const img = new Image();
+      const video =
+        n.image instanceof Blob
+          ? n.image.type.startsWith("video/")
+          : n.image.startsWith("data:video/");
+      const img = video ? document.createElement("video") : new Image();
+      if (video) {
+        img.controls = true;
+        img.playsInline = true;
+        img.preload = "metadata";
+        img.onerror = () => {
+          text.placeholder = "Video unavailable. Try MP4 or WebM.";
+        };
+      }
       img.src =
         n.image instanceof Blob ? URL.createObjectURL(n.image) : n.image;
       img.alt = "Pasted image";
@@ -72,7 +84,8 @@ export function createBoard(saved, write, supportsBlobs) {
       notes.splice(notes.indexOf(n), 1);
       cards.delete(n);
       if (n.image instanceof Blob)
-        URL.revokeObjectURL(el.querySelector("img").src);
+        URL.revokeObjectURL(el.querySelector("img,video").src);
+      el.querySelector("video")?.pause();
       el.remove();
       hint.hidden = !!notes.length;
       save();
@@ -170,7 +183,7 @@ export function createBoard(saved, write, supportsBlobs) {
     if (
       !e.isPrimary ||
       e.button > 1 ||
-      e.target.closest("button,.boardBar,dialog") ||
+      e.target.closest("button,.boardBar,dialog,video") ||
       (!e.button && e.target.matches("textarea"))
     )
       return;
@@ -221,8 +234,10 @@ export function createBoard(saved, write, supportsBlobs) {
     if (drag?.n) save();
     drag = null;
   };
-  function imageNote(blob) {
-    if (!blob?.type.startsWith("image/")) return;
+  const isMedia = (f) =>
+    f.type.startsWith("image/") || f.type.startsWith("video/");
+  function mediaNote(blob) {
+    if (!blob || !isMedia(blob)) return;
     if (supportsBlobs)
       return create(undefined, undefined, blob.slice(0, blob.size, blob.type));
     const reader = new FileReader();
@@ -231,7 +246,7 @@ export function createBoard(saved, write, supportsBlobs) {
   }
   upload.onclick = () => file.click();
   file.onchange = () => {
-    imageNote(file.files[0]);
+    mediaNote(file.files[0]);
     file.value = "";
   };
   document.addEventListener("paste", (e) => {
@@ -240,12 +255,10 @@ export function createBoard(saved, write, supportsBlobs) {
       e.preventDefault();
       return;
     }
-    const images = [...e.clipboardData.files].filter((f) =>
-      f.type.startsWith("image/"),
-    );
-    if (images.length) {
+    const media = [...e.clipboardData.files].filter(isMedia);
+    if (media.length) {
       e.preventDefault();
-      images.forEach(imageNote);
+      media.forEach(mediaNote);
     } else if (!e.target.matches("textarea,input")) {
       const text = e.clipboardData.getData("text/plain");
       if (text) {

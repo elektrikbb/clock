@@ -23,6 +23,6 @@ GitHub Pages serves the generated `index.html` from the root of `main`. Commit b
 
 ## Whiteboard
 
-Double-click the canvas or choose **+ Note** to write. Paste an image or use **Image** to add a picture with an optional caption. Drag a note by its top strip. Drag empty space or middle-drag to pan. Scroll to zoom around the pointer or use the zoom buttons. **Fit** frames all notes.
+Double-click the canvas or choose **+ Note** to write. Paste an image or video file, or use **Media** to add one with an optional caption. Drag a note by its top strip. Drag empty space or middle-drag to pan. Scroll to zoom around the pointer or use the zoom buttons. **Fit** frames all notes.
 
-The whiteboard is shared across schedules in the same browser profile. Notes and images are stored locally in IndexedDB.
+The whiteboard is shared across schedules in the same browser profile. Notes, images and videos are stored locally in IndexedDB.

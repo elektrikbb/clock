@@ -96,7 +96,23 @@ try {
         rect.y + rect.height <= area.y + area.height,
     );
   }
+  await p.setInputFiles(".boardBar input", "tests/fixtures/blue.webm");
+  await p.fill(".sticky:has(video) textarea", "Playback");
+  await p.reload();
+  await click("boardView");
+  const video = p.locator(".sticky video");
+  assert.equal(await p.inputValue(".sticky:has(video) textarea"), "Playback");
+  await video.evaluate(async (el) => {
+    el.muted = true;
+    await el.play();
+  });
+  assert.ok(
+    await video.evaluate(
+      (el) => el.controls && !el.paused && el.videoWidth === 160,
+    ),
+  );
   await click("clockView");
+  assert.ok(await video.evaluate((el) => el.paused));
   assert.deepEqual(errors, []);
 } finally {
   await b.close();

@@ -540,6 +540,8 @@ function adjustDay({ noon, solar, times, crossings }) {
     },
   );
   return {
+    sunset: solar.sunset,
+    sunrise: solar.sunrise,
     solarNoon: solar.solarNoon,
     evenings: new Map(),
     noon: minute(solar.solarNoon),
@@ -745,6 +747,59 @@ function skyMarker(event, r, scale) {
   );
 }
 let outerRadius, fitZoom;
+function nightLines(layer, r, w) {
+  const mode = layer.nightLines;
+  if (!mode || mode === "Off") return "";
+  const parts =
+    mode === "Both"
+      ? [1 / 3, 1 / 2, 2 / 3]
+      : mode === "Half"
+        ? [1 / 2]
+        : [1 / 3, 2 / 3];
+  const start = +days[1].sunset;
+  const end =
+    layer.nightEnd === "Fajr" ? days[2].prayers[0].adhanAt : days[2].sunrise;
+  return parts
+    .map((f) => {
+      const at = minute(new Date(start + (end - start) * f));
+      const middle = f === 0.5;
+      return (
+        '<g class="nightLine"><title>' +
+        (middle
+          ? "Half night"
+          : f < 0.5
+            ? "First third ends"
+            : "Last third starts") +
+        " · " +
+        fmt(at) +
+        "</title>" +
+        line(at, r, r + w, "#132348", middle ? 4 : 2.6) +
+        line(at, r, r + w, middle ? "#ffce51" : "#ffffff", middle ? 2.7 : 1.4) +
+        "</g>"
+      );
+    })
+    .join("");
+}
+function nextQuarters(entries, now) {
+  const current = Math.floor(now / 15);
+  const changes = [];
+  for (const { l } of entries) {
+    if (l.muted || l.type !== 3 || l.n !== 96) continue;
+    for (let offset = 1; offset < 96; offset++) {
+      const index = (current + offset) % 96;
+      const id = l.paint[index];
+      if (id === l.paint[current]) continue;
+      changes.push({
+        id,
+        name: l.name,
+        at: index * 15,
+        wait: (current + offset) * 15 - now,
+      });
+      break;
+    }
+  }
+  return changes.sort((a, b) => a.wait - b.wait);
+}
 function forecastFor(layer) {
   return layer.type === 1 || layer.type === 2
     ? windows.get(layer.startDate ?? dateKey)
@@ -888,6 +943,7 @@ function draw() {
         for (let k = 0; k < l.n; k++)
           out += line((k * 1440) / l.n, rad, rad + w, l.stroke, l.size);
     }
+    if (l.type === 0) out += nightLines(l, rad, w);
     out += "</g>";
     rad += w;
     if (hours.enabled)
@@ -1208,11 +1264,38 @@ function tick() {
     }
   }
   if (s.center === "Active now" || compact) {
+    const upcoming = compact ? nextQuarters(entries, now) : [];
+    const slot = Math.min(18, 50 / Math.max(1, upcoming.length));
+    const reserved = slot * upcoming.length;
+    const upcomingRows = upcoming
+      .map(({ id, name, at, wait }, i) => {
+        const y = 51 - reserved + (i + 0.5) * slot;
+        const size = Math.min(12, slot * 0.8);
+        return (
+          `<g class="nextQuarter"><title>${esc(name)} · ${label(id)} · ${fmt(at)}</title><circle cx="-92" cy="${y}" r="3.5" fill="${color(id)}"/>` +
+          txt("Next · " + label(id), size, "#273c67", y).replace(
+            'text-anchor="middle"',
+            'text-anchor="start" x="-84"',
+          ) +
+          txt(
+            fmt(at) +
+              " · " +
+              (wait >= 60 ? Math.floor(wait / 60) + "h " : "") +
+              (wait % 60) +
+              "m",
+            size - 1,
+            "#315ff5",
+            y,
+          ).replace('text-anchor="middle"', 'text-anchor="end" x="96"') +
+          "</g>"
+        );
+      })
+      .join("");
     const step = Math.min(
         compact ? 24 : 30,
-        (compact ? 92 : 138) / Math.max(1, rows.length),
+        (compact ? 92 - reserved : 138) / Math.max(1, rows.length),
       ),
-      top = (compact ? 4 : 0) - (step * rows.length) / 2;
+      top = (compact ? 4 - reserved / 2 : 0) - (step * rows.length) / 2;
     let footer = "";
     if (compact && next) {
       const seconds = Math.ceil((next.adhanAt - d) / 1000);
@@ -1275,18 +1358,20 @@ function tick() {
             })
             .join("")
         : txt("No active layers", 13, "#60708a", compact ? 4 : 14)) +
-      (compact ? footer + "</g>" : "");
+      (compact ? upcomingRows + footer + "</g>" : "");
     for (const node of document.querySelectorAll(
-      '#activeCenter text[x="-77"], #activeCenter text[x="92"]',
+      '#activeCenter text[x="-77"], #activeCenter text[x="92"], .nextQuarter text[x="-84"]',
     )) {
       const limit =
-        node.getAttribute("x") === "-77"
-          ? compact
-            ? 76
-            : 65
-          : compact
-            ? 87
-            : 97;
+        node.getAttribute("x") === "-84"
+          ? 174 - node.nextElementSibling.getComputedTextLength()
+          : node.getAttribute("x") === "-77"
+            ? compact
+              ? 76
+              : 65
+            : compact
+              ? 87
+              : 97;
       const original = node.textContent;
       let n = Math.min(40, original.length);
       while (n > 0 && node.getComputedTextLength() > limit)
@@ -1628,8 +1713,13 @@ function clockTools(date) {
       : "")
   );
 }
+function pauseBoard() {
+  if (boardOpen)
+    calendar.querySelectorAll("video").forEach((video) => video.pause());
+}
 function openClock(id) {
   useClock(id);
+  pauseBoard();
   boardOpen = false;
   pinsOpen = false;
   calendarOpen = false;
@@ -1799,6 +1889,7 @@ function calendarAction(action) {
       pinsOpen !== (action === "pinsView") ||
       boardOpen !== (action === "boardView")
     ) {
+      pauseBoard();
       boardOpen = action === "boardView";
       pinsOpen = action === "pinsView";
       calendar.scrollTop = 0;
@@ -2173,6 +2264,19 @@ function render() {
         l.dayMode ?? "Standard",
         ["Standard", "Advanced"],
       );
+      html += select(
+        "Night divisions",
+        k + "nightLines",
+        l.nightLines ?? "Off",
+        ["Off", "Thirds", "Half", "Both"],
+      );
+      if (l.nightLines && l.nightLines !== "Off")
+        html +=
+          select("From sunset until", k + "nightEnd", l.nightEnd ?? "Sunrise", [
+            "Sunrise",
+            "Fajr",
+          ]) +
+          "<small>White marks the thirds. Gold marks the midpoint. Fajr uses the unadjusted adhan.</small>";
       if (l.dayMode === "Advanced") {
         const events = phases(days[1], l);
         html +=

@@ -79,7 +79,7 @@
   border-block: 2px solid #17213640;
   pointer-events: none;
 }
-.sticky img {
+.sticky :is(img, video) {
   display: block;
   width: 100%;
   max-height: 420px;
@@ -101,7 +101,7 @@
   padding: 12px 16px;
   outline-offset: -3px;
 }
-.sticky img + textarea {
+.sticky :is(img, video) + textarea {
   min-height: 48px;
 }
 @media (max-width: 1250px) {
