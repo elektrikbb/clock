@@ -44,6 +44,68 @@ export function createBoard(saved, write, supportsBlobs) {
   prompt.setAttribute("aria-labelledby", "deleteNoteTitle");
   prompt.innerHTML = `<form method="dialog"><h2 id="deleteNoteTitle">Delete this note?</h2><p>This will remove it from your whiteboard.</p><div class="row"><button value="cancel" autofocus>Cancel</button><button value="delete">Delete note</button></div></form>`;
   board.append(prompt);
+  const visible = new Set();
+  const paused = new WeakSet();
+  function sync(video) {
+    if (
+      !visible.has(video) ||
+      paused.has(video) ||
+      document.hidden ||
+      !document.hasFocus() ||
+      !board.offsetWidth
+    )
+      return video.pause();
+    video.play().catch(() => {});
+  }
+  const observer = new IntersectionObserver((entries) => {
+    for (const { target, isIntersecting } of entries) {
+      if (isIntersecting && target.isConnected) visible.add(target);
+      else visible.delete(target);
+      sync(target);
+    }
+  });
+  window.addEventListener("blur", () => visible.forEach((v) => v.pause()));
+  window.addEventListener("focus", () => visible.forEach(sync));
+  document.addEventListener("visibilitychange", () => visible.forEach(sync));
+  function movie(video) {
+    const frame = document.createElement("div");
+    frame.className = "movie";
+    const sound = document.createElement("button");
+    sound.className = "movieSound";
+    video.muted = true;
+    video.loop = true;
+    video.tabIndex = 0;
+    video.setAttribute("role", "button");
+    function update() {
+      sound.title = video.muted ? "Unmute" : "Mute";
+      sound.setAttribute("aria-label", sound.title);
+      sound.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4 5 9H2v6h3l6 5z"/><path d="${video.muted ? "M16 9l6 6m0-6-6 6" : "M15 8q4 4 0 8m3-11q7 7 0 14"}"/></svg>`;
+      video.setAttribute(
+        "aria-label",
+        video.paused ? "Play video" : "Pause video",
+      );
+    }
+    sound.onclick = () => {
+      video.muted = !video.muted;
+      update();
+    };
+    video.onclick = () => {
+      if (video.paused) paused.delete(video);
+      else paused.add(video);
+      sync(video);
+    };
+    video.onkeydown = (e) => {
+      if (e.key === " " || e.key === "Enter") {
+        e.preventDefault();
+        video.click();
+      }
+    };
+    video.onplay = video.onpause = update;
+    update();
+    frame.append(video, sound);
+    observer.observe(video);
+    return frame;
+  }
   function card(n) {
     const el = document.createElement("div");
     el.className = "sticky";
@@ -58,7 +120,6 @@ export function createBoard(saved, write, supportsBlobs) {
           : n.image.startsWith("data:video/");
       const img = video ? document.createElement("video") : new Image();
       if (video) {
-        img.controls = true;
         img.playsInline = true;
         img.preload = "metadata";
         img.onerror = () => {
@@ -69,7 +130,7 @@ export function createBoard(saved, write, supportsBlobs) {
         n.image instanceof Blob ? URL.createObjectURL(n.image) : n.image;
       img.alt = "Pasted image";
       img.draggable = false;
-      el.insertBefore(img, text);
+      el.insertBefore(video ? movie(img) : img, text);
       text.placeholder = "Add a caption…";
     }
     el.querySelector("button").onclick = () => {
@@ -85,7 +146,12 @@ export function createBoard(saved, write, supportsBlobs) {
       cards.delete(n);
       if (n.image instanceof Blob)
         URL.revokeObjectURL(el.querySelector("img,video").src);
-      el.querySelector("video")?.pause();
+      const movieEl = el.querySelector("video");
+      if (movieEl) {
+        observer.unobserve(movieEl);
+        visible.delete(movieEl);
+        movieEl.pause();
+      }
       el.remove();
       hint.hidden = !!notes.length;
       save();
@@ -270,6 +336,7 @@ export function createBoard(saved, write, supportsBlobs) {
   let first = true;
   return (parent) => {
     if (board.parentElement !== parent) parent.replaceChildren(board);
+    visible.forEach(sync);
     if (first) {
       notes.forEach(card);
       first = false;

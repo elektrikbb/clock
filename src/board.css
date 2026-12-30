@@ -166,3 +166,30 @@
   background: #c43542;
   color: white;
 }
+.movie {
+  position: relative;
+  background: #101624;
+}
+.movie video {
+  cursor: pointer;
+}
+.movieSound,
+.movieSound:hover {
+  position: absolute;
+  right: 7px;
+  bottom: 7px;
+  border-radius: 50%;
+  background: #0c162ccc;
+  color: white;
+  padding: 6px;
+}
+.movieSound:hover {
+  background: #101624;
+}
+.movieSound svg {
+  width: 15px;
+  height: 15px;
+}
+.movie + textarea {
+  min-height: 48px;
+}

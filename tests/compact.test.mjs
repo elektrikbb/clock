@@ -32,7 +32,7 @@ try {
   const check = async (seconds) => {
     const text = await p.textContent("#activeCenter");
     assert.ok(text.startsWith("22:00:" + seconds + "Active now"));
-    assert.ok(text.includes("Next · Fajr " + next));
+    assert.ok(text.includes("Fajr " + next));
     return text.slice(-8);
   };
   const before = await check("00");
@@ -53,7 +53,7 @@ try {
   schedule.rings[4].paint[90] = 8;
   await record(p, "orbit1", schedule);
   await p.reload();
-  assert.match(await p.textContent(".nextQuarter"), /Study.*22:30 · 30m/);
+  assert.match(await p.textContent(".nextQuarter"), /Study.*22:30.*00:29:59/);
   await click("mute4");
   assert.equal(await p.locator(".nextQuarter").count(), 0);
   await click("mute4");

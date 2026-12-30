@@ -764,7 +764,7 @@ function nightLines(layer, r, w) {
       const at = minute(new Date(start + (end - start) * f));
       const middle = f === 0.5;
       return (
-        '<g class="nightLine"><title>' +
+        '<g class="nightLine" opacity=".68" stroke-dasharray="3 2.5"><title>' +
         (middle
           ? "Half night"
           : f < 0.5
@@ -773,12 +773,88 @@ function nightLines(layer, r, w) {
         " · " +
         fmt(at) +
         "</title>" +
-        line(at, r, r + w, "#132348", middle ? 4 : 2.6) +
-        line(at, r, r + w, middle ? "#ffce51" : "#ffffff", middle ? 2.7 : 1.4) +
+        line(at, r, r + w, "#132348", middle ? 2.4 : 1.8) +
+        line(at, r, r + w, middle ? "#ffce51" : "#ffffff", middle ? 1.6 : 1) +
         "</g>"
       );
     })
     .join("");
+}
+function compactCenter(rows, entries, now, date, next) {
+  const future = nextQuarters(entries, now).map(({ id, name, at, wait }) => ({
+    fill: color(id),
+    text: label(id),
+    name,
+    at,
+    seconds: wait * 60 - date.getSeconds(),
+    quarter: true,
+  }));
+  if (next)
+    future.push({
+      fill: color(next.j + 2),
+      text: names[next.j],
+      name: "Adhan",
+      at: minute(next.adhanAt),
+      seconds: Math.ceil((next.adhanAt - date) / 1000),
+    });
+  const heading = (title, y) =>
+    `<g transform="translate(0 ${y})"><path d="M-80 0H-40 M40 0H80" stroke="#dce4f5"/>${txt(title, 12, "#315ff5")}</g>`;
+  const cell = (text, x, size, limit, anchor = "start", fill = "#273c57") =>
+    txt(text, size, fill).replace(
+      'text-anchor="middle"',
+      `text-anchor="${anchor}" x="${x}" data-limit="${limit}"`,
+    );
+  const row = (item, y, step, upcoming) => {
+    const size = Math.min(item.size ?? 13, step * 0.78);
+    const text = upcoming ? item.text + " " + fmt(item.at) : item.text;
+    const right = upcoming
+      ? [
+          Math.floor(item.seconds / 3600),
+          Math.floor(item.seconds / 60) % 60,
+          item.seconds % 60,
+        ]
+          .map(pad)
+          .join(":")
+      : esc(item.name);
+    const kind = upcoming
+      ? item.quarter
+        ? 'class="nextQuarter"'
+        : 'id="compactNext"'
+      : 'class="compactActive"';
+    return `<g ${kind} transform="translate(0 ${y})"><title>${esc(item.name)} · ${text}</title><circle cx="-81" r="${Math.min(4, step * 0.22)}" fill="${item.fill}"/>${cell(text, -72, size, upcoming ? 90 : 74)}${cell(right, 85, Math.max(1, size - 1.5), upcoming ? 62 : 78, "end", upcoming ? "#315ff5" : "#63718a")}</g>`;
+  };
+  const count = Math.max(rows.length, 1);
+  const step = Math.min(20, 128 / (count + future.length));
+  const top = -45 + (128 - step * (count + future.length)) / 2;
+  const divider = top + count * step + 11;
+  const center = $("#activeCenter");
+  center.innerHTML =
+    '<g style="font-variant-numeric:tabular-nums">' +
+    txt(fmt(now) + ":" + pad(date.getSeconds()), 29, "#172136", -84) +
+    heading("Active now", top - 12) +
+    (rows.length
+      ? rows
+          .map((item, i) => row(item, top + (i + 0.5) * step, step, false))
+          .join("")
+      : txt("No active layers", 12, "#60708a", top + step / 2)) +
+    heading("Next", divider) +
+    future
+      .map((item, i) => row(item, divider + 11 + (i + 0.5) * step, step, true))
+      .join("") +
+    "</g>";
+  for (const el of center.querySelectorAll("[data-limit]")) {
+    const limit = +el.dataset.limit;
+    if (el.getComputedTextLength() <= limit) continue;
+    if (el.closest(".nextQuarter,#compactNext")) {
+      el.setAttribute("textLength", limit);
+      el.setAttribute("lengthAdjust", "spacingAndGlyphs");
+      continue;
+    }
+    const original = el.textContent;
+    let n = Math.min(40, original.length);
+    while (n > 0 && el.getComputedTextLength() > limit)
+      el.textContent = original.slice(0, --n) + "…";
+  }
 }
 function nextQuarters(entries, now) {
   const current = Math.floor(now / 15);
@@ -1263,70 +1339,12 @@ function tick() {
       $("#active").dataset.content = active;
     }
   }
-  if (s.center === "Active now" || compact) {
-    const upcoming = compact ? nextQuarters(entries, now) : [];
-    const slot = Math.min(18, 50 / Math.max(1, upcoming.length));
-    const reserved = slot * upcoming.length;
-    const upcomingRows = upcoming
-      .map(({ id, name, at, wait }, i) => {
-        const y = 51 - reserved + (i + 0.5) * slot;
-        const size = Math.min(12, slot * 0.8);
-        return (
-          `<g class="nextQuarter"><title>${esc(name)} · ${label(id)} · ${fmt(at)}</title><circle cx="-92" cy="${y}" r="3.5" fill="${color(id)}"/>` +
-          txt("Next · " + label(id), size, "#273c67", y).replace(
-            'text-anchor="middle"',
-            'text-anchor="start" x="-84"',
-          ) +
-          txt(
-            fmt(at) +
-              " · " +
-              (wait >= 60 ? Math.floor(wait / 60) + "h " : "") +
-              (wait % 60) +
-              "m",
-            size - 1,
-            "#315ff5",
-            y,
-          ).replace('text-anchor="middle"', 'text-anchor="end" x="96"') +
-          "</g>"
-        );
-      })
-      .join("");
-    const step = Math.min(
-        compact ? 24 : 30,
-        (compact ? 92 - reserved : 138) / Math.max(1, rows.length),
-      ),
-      top = (compact ? 4 - reserved / 2 : 0) - (step * rows.length) / 2;
-    let footer = "";
-    if (compact && next) {
-      const seconds = Math.ceil((next.adhanAt - d) / 1000);
-      const left = [
-        Math.floor(seconds / 3600),
-        Math.floor(seconds / 60) % 60,
-        seconds % 60,
-      ]
-        .map(pad)
-        .join(":");
-      footer =
-        '<g id="compactNext"><rect x="-81" y="55" width="162" height="24" rx="12" fill="#edf3ff"/>' +
-        '<circle cx="-68" cy="67" r="4" fill="' +
-        color(next.j + 2) +
-        '"/>' +
-        txt(
-          "Next · " + names[next.j] + " " + fmt(minute(next.adhanAt)),
-          12,
-          "#273c67",
-          67,
-        ).replace("text-anchor", 'x="5" text-anchor') +
-        txt("in " + left, 14, "#315ff5", 92) +
-        "</g>";
-    }
-
+  if (compact) return compactCenter(rows, entries, now, d, next);
+  if (s.center === "Active now") {
+    const step = Math.min(30, 138 / Math.max(1, rows.length)),
+      top = (-step * rows.length) / 2;
     $("#activeCenter").innerHTML =
-      (compact
-        ? '<g style="font-variant-numeric:tabular-nums">' +
-          txt(fmt(now) + ":" + pad(d.getSeconds()), 29, "#172136", -83) +
-          txt("Active now", 13, "#315ff5", -55)
-        : txt("Active now", 17, "#315ff5", top - 15)) +
+      txt("Active now", 17, "#315ff5", top - 15) +
       (rows.length
         ? rows
             .map(({ fill, text, name, size }, i) => {
@@ -1341,37 +1359,22 @@ function tick() {
                 '</title><g transform="translate(-88 0)">' +
                 circle(Math.min(5, step * 0.26), fill) +
                 "</g>" +
-                txt(
-                  text,
-                  size * Math.min(1, step / (compact ? 21 : 26)),
-                ).replace(
+                txt(text, size * Math.min(1, step / 26)).replace(
                   'text-anchor="middle"',
                   'text-anchor="start" x="-77"',
                 ) +
                 txt(
                   esc(name),
-                  (size - 2) * Math.min(1, step / (compact ? 21 : 26)),
+                  (size - 2) * Math.min(1, step / 26),
                   "#60708a",
                 ).replace('text-anchor="middle"', 'text-anchor="end" x="92"') +
                 "</g>"
               );
             })
             .join("")
-        : txt("No active layers", 13, "#60708a", compact ? 4 : 14)) +
-      (compact ? upcomingRows + footer + "</g>" : "");
-    for (const node of document.querySelectorAll(
-      '#activeCenter text[x="-77"], #activeCenter text[x="92"], .nextQuarter text[x="-84"]',
-    )) {
-      const limit =
-        node.getAttribute("x") === "-84"
-          ? 174 - node.nextElementSibling.getComputedTextLength()
-          : node.getAttribute("x") === "-77"
-            ? compact
-              ? 76
-              : 65
-            : compact
-              ? 87
-              : 97;
+        : txt("No active layers", 13, "#60708a", 14));
+    for (const node of document.querySelectorAll("#activeCenter text[x]")) {
+      const limit = node.getAttribute("x") === "-77" ? 65 : 97;
       const original = node.textContent;
       let n = Math.min(40, original.length);
       while (n > 0 && node.getComputedTextLength() > limit)

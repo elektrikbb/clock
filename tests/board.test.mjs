@@ -102,15 +102,22 @@ try {
   await click("boardView");
   const video = p.locator(".sticky video");
   assert.equal(await p.inputValue(".sticky:has(video) textarea"), "Playback");
-  await video.evaluate(async (el) => {
-    el.muted = true;
-    await el.play();
-  });
-  assert.ok(
-    await video.evaluate(
-      (el) => el.controls && !el.paused && el.videoWidth === 160,
-    ),
-  );
+  const playing = () =>
+    p.waitForFunction(() => {
+      const v = document.querySelector(".movie video");
+      return v && !v.paused && v.videoWidth === 160;
+    });
+  await playing();
+  assert.ok(await video.evaluate((v) => v.muted && !v.controls));
+  await p.click(".movieSound");
+  assert.ok(await video.evaluate((v) => !v.muted && !v.paused));
+  await video.click();
+  assert.ok(await video.evaluate((v) => v.paused));
+  await click("clockView");
+  await click("boardView");
+  assert.ok(await video.evaluate((v) => v.paused));
+  await video.click();
+  await playing();
   await click("clockView");
   assert.ok(await video.evaluate((el) => el.paused));
   assert.deepEqual(errors, []);
